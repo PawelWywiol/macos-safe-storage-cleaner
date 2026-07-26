@@ -1,0 +1,721 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "chromium.chrome.http-cache",
+      "app": "Google Chrome",
+      "title": "Cache HTTP i skompilowany JavaScript",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Google/Chrome",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Google/Chrome/*/Cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Strony pobiorą się ponownie przy następnej wizycie",
+      "source": "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+    },
+    {
+      "id": "chromium.chrome.code-cache",
+      "app": "Google Chrome",
+      "title": "Cache skompilowanego kodu V8",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Google/Chrome",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Google/Chrome/*/Code Cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "JavaScript skompiluje się ponownie, pierwsze wejście na stronę wolniejsze",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/net/disk_cache/README.md"
+    },
+    {
+      "id": "chromium.chrome.gpu-caches",
+      "app": "Google Chrome",
+      "title": "Cache shaderów GPU",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Google/Chrome",
+      "action": { "kind": "removeDirectory", "path": "~/Library/Application Support/Google/Chrome/*/GPUCache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Shadery skompilują się ponownie, przez chwilę drobne zacinanie przy renderowaniu",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/content/browser/gpu/gpu_disk_cache_factory.cc"
+    },
+    {
+      "id": "chromium.chrome.crx-cache",
+      "app": "Google Chrome",
+      "title": "Cache pobranych rozszerzeń (component_crx_cache)",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Google/Chrome/component_crx_cache",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Google/Chrome/component_crx_cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Nic — cache sam kasuje wpisy bez metadanych przy starcie; jedna aktualizacja pobierze pełny pakiet zamiast różnicowego",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/components/update_client/crx_cache.h"
+    },
+    {
+      "id": "chromium.chrome.optimization-guide",
+      "app": "Google Chrome",
+      "title": "Modele i podpowiedzi Optimization Guide",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Google/Chrome/optimization_guide_model_store",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Google/Chrome/optimization_guide_model_store" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Pobierane z serwera Google, wróci automatycznie",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/components/optimization_guide/README.md"
+    },
+    {
+      "id": "chromium.chrome.crashpad",
+      "app": "Google Chrome",
+      "title": "Zrzuty awarii",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Google/Chrome/Crashpad",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Google/Chrome/Crashpad" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Raporty o awariach, których i tak nie wysyłasz",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/chrome/common/chrome_paths.cc"
+    },
+    {
+      "id": "chromium.chrome.on-device-model",
+      "app": "Google Chrome",
+      "title": "Model AI działający lokalnie (OptGuideOnDeviceModel)",
+      "tier": "caveat",
+      "detect": "~/Library/Application Support/Google/Chrome/OptGuideOnDeviceModel",
+      "action": { "kind": "removeDirectory", "path": "~/Library/Application Support/Google/Chrome/OptGuideOnDeviceModel" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Wróci automatycznie, ale to kilka GB do pobrania — nie rób tego na łączu limitowanym",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc"
+    },
+    {
+      "id": "chromium.chrome.soda",
+      "app": "Google Chrome",
+      "title": "Pakiety językowe rozpoznawania mowy (SODA)",
+      "tier": "caveat",
+      "detect": "~/Library/Application Support/Google/Chrome/SODALanguagePacks",
+      "action": { "kind": "removeDirectory", "path": "~/Library/Application Support/Google/Chrome/SODALanguagePacks" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome", "displayName": "Google Chrome" }],
+      "reclaims": "Napisy na żywo i dyktowanie przejdą na rozpoznawanie przez sieć do czasu ponownego pobrania",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/component_updater/soda_component_installer.cc"
+    },
+    {
+      "id": "chromium.canary.http-cache",
+      "app": "Chrome Canary",
+      "title": "Cache HTTP i skompilowany JavaScript",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Google/Chrome Canary",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Google/Chrome Canary/*/Cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.Chrome.canary", "displayName": "Chrome Canary" }],
+      "reclaims": "Strony pobiorą się ponownie przy następnej wizycie",
+      "source": "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+    },
+    {
+      "id": "chromium.brave.http-cache",
+      "app": "Brave Browser",
+      "title": "Cache HTTP i skompilowany JavaScript",
+      "tier": "safe",
+      "detect": "~/Library/Caches/BraveSoftware/Brave-Browser",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/BraveSoftware/Brave-Browser/*/Cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.brave.Browser", "displayName": "Brave Browser" }],
+      "reclaims": "Strony pobiorą się ponownie przy następnej wizycie",
+      "source": "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+    },
+    {
+      "id": "chromium.brave.gpu-caches",
+      "app": "Brave Browser",
+      "title": "Cache shaderów GPU",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/BraveSoftware/Brave-Browser",
+      "action": { "kind": "removeDirectory", "path": "~/Library/Application Support/BraveSoftware/Brave-Browser/GrShaderCache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.brave.Browser", "displayName": "Brave Browser" }],
+      "reclaims": "Shadery skompilują się ponownie",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/content/browser/gpu/gpu_disk_cache_factory.cc"
+    },
+    {
+      "id": "chromium.brave.crx-cache",
+      "app": "Brave Browser",
+      "title": "Cache pobranych rozszerzeń",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/BraveSoftware/Brave-Browser/component_crx_cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.brave.Browser", "displayName": "Brave Browser" }],
+      "reclaims": "Nic — cache odtwarza się sam",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/components/update_client/crx_cache.h"
+    },
+    {
+      "id": "firefox.cache2",
+      "app": "Firefox",
+      "title": "Cache dyskowy (cache2)",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Firefox/Profiles",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Firefox/Profiles/*/cache2" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "org.mozilla.firefox", "displayName": "Firefox" }],
+      "reclaims": "Strony pobiorą się ponownie; indeks cache odbudowuje się sam",
+      "source": "https://firefox-source-docs.mozilla.org/networking/cache2/doc.html"
+    },
+    {
+      "id": "firefox.startup-cache",
+      "app": "Firefox",
+      "title": "Cache startowy",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Firefox/Profiles",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Firefox/Profiles/*/startupCache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "org.mozilla.firefox", "displayName": "Firefox" }],
+      "reclaims": "Jedno wolniejsze uruchomienie przeglądarki",
+      "source": "https://kb.mozillazine.org/Profile_folder_-_Firefox"
+    },
+    {
+      "id": "zen.cache2",
+      "app": "Zen Browser",
+      "title": "Cache dyskowy (cache2)",
+      "tier": "safe",
+      "detect": "~/Library/Caches/zen/Profiles",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/zen/Profiles/*/cache2" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "app.zen-browser.zen", "displayName": "Zen Browser" }],
+      "reclaims": "Strony pobiorą się ponownie",
+      "source": "https://firefox-source-docs.mozilla.org/networking/cache2/doc.html"
+    },
+    {
+      "id": "zen.startup-cache",
+      "app": "Zen Browser",
+      "title": "Cache startowy",
+      "tier": "safe",
+      "detect": "~/Library/Caches/zen/Profiles",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/zen/Profiles/*/startupCache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "app.zen-browser.zen", "displayName": "Zen Browser" }],
+      "reclaims": "Jedno wolniejsze uruchomienie przeglądarki",
+      "source": "https://kb.mozillazine.org/Profile_folder_-_Firefox"
+    },
+
+    {
+      "id": "vscode.cache",
+      "app": "Visual Studio Code",
+      "title": "Cache sieciowy",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Code/Cache",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Code/Cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.microsoft.VSCode", "displayName": "Visual Studio Code" }],
+      "reclaims": "Cache Chromium, odtwarza się sam",
+      "source": "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+    },
+    {
+      "id": "vscode.cached-data",
+      "app": "Visual Studio Code",
+      "title": "Skompilowany kod V8 (CachedData)",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Code/CachedData",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Code/CachedData" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.microsoft.VSCode", "displayName": "Visual Studio Code" }],
+      "reclaims": "Jedno wolniejsze uruchomienie edytora",
+      "source": "https://github.com/microsoft/vscode/blob/main/src/vs/code/electron-main/app.ts"
+    },
+    {
+      "id": "vscode.cached-vsix",
+      "app": "Visual Studio Code",
+      "title": "Pobrane pakiety rozszerzeń (CachedExtensionVSIXs)",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Code/CachedExtensionVSIXs",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Code/CachedExtensionVSIXs" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.microsoft.VSCode", "displayName": "Visual Studio Code" }],
+      "reclaims": "Nic — to poczekalnia pobierania; zainstalowane rozszerzenia leżą w ~/.vscode/extensions",
+      "source": "https://github.com/microsoft/vscode/blob/main/src/vs/platform/environment/common/environmentService.ts"
+    },
+    {
+      "id": "vscode.logs",
+      "app": "Visual Studio Code",
+      "title": "Logi",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Code/logs",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Code/logs" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.microsoft.VSCode", "displayName": "Visual Studio Code" }],
+      "reclaims": "Logi rotowane per sesja",
+      "source": "https://github.com/microsoft/vscode/blob/main/src/vs/platform/environment/common/environmentService.ts"
+    },
+    {
+      "id": "vscode.crashpad",
+      "app": "Visual Studio Code",
+      "title": "Zrzuty awarii",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Code/Crashpad",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Code/Crashpad" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.microsoft.VSCode", "displayName": "Visual Studio Code" }],
+      "reclaims": "Raporty o awariach",
+      "source": "https://chromium.googlesource.com/chromium/src/+/main/chrome/common/chrome_paths.cc"
+    },
+    {
+      "id": "vscode.cpptools-cache",
+      "app": "Visual Studio Code",
+      "title": "Cache IntelliSense C/C++",
+      "tier": "safe",
+      "detect": "~/Library/Caches/vscode-cpptools",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/vscode-cpptools" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.microsoft.VSCode", "displayName": "Visual Studio Code" }],
+      "reclaims": "Baza symboli przebuduje się przy następnym otwarciu projektu C++",
+      "source": "https://github.com/microsoft/vscode-cpptools"
+    },
+    {
+      "id": "notion.asset-cache",
+      "app": "Notion",
+      "title": "Cache zasobów",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/Notion/notionAssetCache-v2",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/Notion/notionAssetCache-v2" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "notion.id", "displayName": "Notion" }],
+      "reclaims": "Zasoby pobiorą się ponownie",
+      "source": "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+    },
+    {
+      "id": "compass.cache",
+      "app": "MongoDB Compass",
+      "title": "Cache sieciowy",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/MongoDB Compass/Cache",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/MongoDB Compass/Cache" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.mongodb.compass", "displayName": "MongoDB Compass" }],
+      "reclaims": "Cache Chromium, odtwarza się sam",
+      "source": "https://www.chromium.org/developers/design-documents/network-stack/disk-cache/"
+    },
+
+    {
+      "id": "uv.cache",
+      "app": "uv",
+      "title": "Cache pakietów Pythona",
+      "tier": "safe",
+      "detect": "~/.cache/uv",
+      "action": { "kind": "command", "bins": ["/opt/homebrew/bin/uv", "/usr/local/bin/uv", "~/.local/bin/uv", "~/.cargo/bin/uv"], "args": ["cache", "prune"] },
+      "reclaims": "Usuwa tylko nieużywane wpisy; dokumentacja uv nazywa to bezpiecznym do okresowego uruchamiania",
+      "source": "https://docs.astral.sh/uv/concepts/cache/"
+    },
+    {
+      "id": "pnpm.store",
+      "app": "pnpm",
+      "title": "Nieużywane pakiety w store",
+      "tier": "safe",
+      "detect": "~/Library/pnpm/store",
+      "action": { "kind": "command", "bins": ["~/.volta/bin/pnpm", "/opt/homebrew/bin/pnpm", "/usr/local/bin/pnpm", "~/.proto/shims/pnpm"], "args": ["store", "prune"] },
+      "reclaims": "Tylko pakiety, do których nic nie linkuje. NIGDY nie kasuj store ręcznie — node_modules są z niego twardo dowiązane",
+      "source": "https://pnpm.io/cli/store"
+    },
+    {
+      "id": "pnpm.cache",
+      "app": "pnpm",
+      "title": "Cache metadanych i dlx",
+      "tier": "safe",
+      "detect": "~/Library/Caches/pnpm",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/pnpm" },
+      "reclaims": "Metadane pakietów pobiorą się ponownie",
+      "source": "https://pnpm.io/settings"
+    },
+    {
+      "id": "npm.cache",
+      "app": "npm",
+      "title": "Cache pakietów",
+      "tier": "safe",
+      "detect": "~/.npm/_cacache",
+      "action": { "kind": "command", "bins": ["~/.volta/bin/npm", "/opt/homebrew/bin/npm", "/usr/local/bin/npm"], "args": ["cache", "clean", "--force"] },
+      "reclaims": "Nic — dokumentacja npm mówi wprost, że czyszczenie cache jest potrzebne wyłącznie dla odzyskania miejsca",
+      "source": "https://docs.npmjs.com/cli/v11/commands/npm-cache"
+    },
+    {
+      "id": "npm.logs",
+      "app": "npm",
+      "title": "Logi i tymczasowe instalacje npx",
+      "tier": "safe",
+      "detect": "~/.npm/_logs",
+      "action": { "kind": "removeContents", "path": "~/.npm/_logs" },
+      "reclaims": "Logi z poprzednich instalacji",
+      "source": "https://docs.npmjs.com/cli/v11/commands/npm-cache"
+    },
+    {
+      "id": "yarn.cache",
+      "app": "Yarn",
+      "title": "Cache pakietów",
+      "tier": "safe",
+      "detect": "~/.yarn/berry/cache",
+      "action": { "kind": "command", "bins": ["~/.volta/bin/yarn", "/opt/homebrew/bin/yarn", "/usr/local/bin/yarn"], "args": ["cache", "clean"] },
+      "reclaims": "Archiwa pakietów pobiorą się ponownie",
+      "source": "https://yarnpkg.com/cli/cache/clean"
+    },
+    {
+      "id": "bun.cache",
+      "app": "Bun",
+      "title": "Cache instalacji pakietów",
+      "tier": "safe",
+      "detect": "~/.bun/install/cache",
+      "action": { "kind": "command", "bins": ["~/.proto/shims/bun", "~/.bun/bin/bun", "/opt/homebrew/bin/bun"], "args": ["pm", "cache", "rm"] },
+      "reclaims": "Pakiety pobiorą się ponownie",
+      "source": "https://bun.com/docs/install/cache"
+    },
+    {
+      "id": "proto.cache",
+      "app": "proto",
+      "title": "Nieużywane artefakty",
+      "tier": "safe",
+      "detect": "~/.proto/cache",
+      "action": { "kind": "command", "bins": ["~/.proto/bin/proto", "/opt/homebrew/bin/proto"], "args": ["clean", "--yes"] },
+      "reclaims": "Domyślnie usuwa artefakty nieużywane od 30 dni",
+      "source": "https://moonrepo.dev/docs/proto/commands/clean"
+    },
+    {
+      "id": "corepack.cache",
+      "app": "Corepack",
+      "title": "Pobrane wersje menedżerów pakietów",
+      "tier": "safe",
+      "detect": "~/.cache/node/corepack",
+      "action": { "kind": "removeContents", "path": "~/.cache/node/corepack" },
+      "reclaims": "Corepack pobierze wersję wskazaną w packageManager przy następnym użyciu",
+      "source": "https://github.com/nodejs/corepack"
+    },
+    {
+      "id": "node-gyp.cache",
+      "app": "node-gyp",
+      "title": "Nagłówki Node do kompilacji natywnej",
+      "tier": "safe",
+      "detect": "~/Library/Caches/node-gyp",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/node-gyp" },
+      "reclaims": "Około 30 MB na wersję Node, pobierane przy następnej kompilacji modułu natywnego",
+      "source": "https://github.com/nodejs/node-gyp"
+    },
+    {
+      "id": "typescript.ata-cache",
+      "app": "TypeScript",
+      "title": "Automatycznie pobrane definicje typów",
+      "tier": "safe",
+      "detect": "~/Library/Caches/typescript",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/typescript" },
+      "reclaims": "Edytor pobierze @types ponownie przy otwarciu projektu JS",
+      "source": "https://github.com/microsoft/TypeScript/issues/16912"
+    },
+    {
+      "id": "biome.logs",
+      "app": "Biome",
+      "title": "Logi demona",
+      "tier": "safe",
+      "detect": "~/Library/Caches/dev.biomejs.biome",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/dev.biomejs.biome" },
+      "requiresQuit": [{ "kind": "executablePath", "value": "/biome", "displayName": "demon Biome" }],
+      "reclaims": "Logi rotowane co godzinę; znany błąd powoduje ich niekontrolowany przyrost",
+      "source": "https://biomejs.dev/editors/introduction/"
+    },
+    {
+      "id": "playwright.browsers",
+      "app": "Playwright",
+      "title": "Pobrane przeglądarki testowe",
+      "tier": "caveat",
+      "detect": "~/Library/Caches/ms-playwright",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/ms-playwright" },
+      "reclaims": "Około 650 MB do ponownego pobrania przy następnym playwright install",
+      "source": "https://playwright.dev/docs/browsers"
+    },
+    {
+      "id": "puppeteer.browsers",
+      "app": "Puppeteer",
+      "title": "Pobrane przeglądarki",
+      "tier": "caveat",
+      "detect": "~/.cache/puppeteer",
+      "action": { "kind": "removeContents", "path": "~/.cache/puppeteer" },
+      "reclaims": "Około 200 MB na przeglądarkę do ponownego pobrania",
+      "source": "https://pptr.dev/api/puppeteer.configuration"
+    },
+
+    {
+      "id": "pip.cache",
+      "app": "pip",
+      "title": "Cache pakietów i zbudowanych wheeli",
+      "tier": "safe",
+      "detect": "~/Library/Caches/pip",
+      "action": { "kind": "command", "bins": ["~/.pyenv/shims/pip3", "/opt/homebrew/bin/pip3", "/usr/local/bin/pip3"], "args": ["cache", "purge"] },
+      "reclaims": "Wheele zbudują się ponownie — to koszt czasu procesora, nie tylko transferu",
+      "source": "https://pip.pypa.io/en/stable/cli/pip_cache/"
+    },
+    {
+      "id": "pre-commit.cache",
+      "app": "pre-commit",
+      "title": "Nieużywane środowiska hooków",
+      "tier": "safe",
+      "detect": "~/.cache/pre-commit",
+      "action": { "kind": "command", "bins": ["~/.pyenv/shims/pre-commit", "/opt/homebrew/bin/pre-commit", "~/.local/bin/pre-commit"], "args": ["gc"] },
+      "reclaims": "Tylko repozytoria hooków, do których nic nie odwołuje się już z konfiguracji",
+      "source": "https://pre-commit.com/"
+    },
+    {
+      "id": "virtualenv.app-data",
+      "app": "virtualenv",
+      "title": "Cache wheeli seed",
+      "tier": "safe",
+      "detect": "~/Library/Application Support/virtualenv",
+      "action": { "kind": "removeContents", "path": "~/Library/Application Support/virtualenv" },
+      "reclaims": "Pip/setuptools pobiorą się ponownie przy tworzeniu następnego środowiska",
+      "source": "https://virtualenv.pypa.io/en/latest/"
+    },
+
+    {
+      "id": "rustup.downloads",
+      "app": "rustup",
+      "title": "Pobrane archiwa toolchainów",
+      "tier": "safe",
+      "detect": "~/.rustup/downloads",
+      "action": { "kind": "removeContents", "path": "~/.rustup/downloads" },
+      "reclaims": "Nic — to niedokończone i zużyte pobrania, nie zainstalowane toolchainy",
+      "source": "https://rust-lang.github.io/rustup/environment-variables.html"
+    },
+    {
+      "id": "rustup.tmp",
+      "app": "rustup",
+      "title": "Pliki tymczasowe",
+      "tier": "safe",
+      "detect": "~/.rustup/tmp",
+      "action": { "kind": "removeContents", "path": "~/.rustup/tmp" },
+      "reclaims": "Nic",
+      "source": "https://rust-lang.github.io/rustup/environment-variables.html"
+    },
+    {
+      "id": "cargo.registry-src",
+      "app": "cargo",
+      "title": "Rozpakowane źródła zależności",
+      "tier": "safe",
+      "detect": "~/.cargo/registry/src",
+      "action": { "kind": "removeContents", "path": "~/.cargo/registry/src" },
+      "reclaims": "Rozpakują się ponownie z archiwów w registry/cache — dokumentacja Cargo zaleca nie cache'ować tego katalogu",
+      "source": "https://doc.rust-lang.org/cargo/guide/cargo-home.html"
+    },
+    {
+      "id": "go.modcache",
+      "app": "Go",
+      "title": "Cache modułów",
+      "tier": "caveat",
+      "detect": "~/go/pkg/mod",
+      "action": { "kind": "command", "bins": ["/opt/homebrew/bin/go", "/usr/local/go/bin/go", "/usr/local/bin/go"], "args": ["clean", "-modcache"] },
+      "reclaims": "Wszystkie moduły pobiorą się ponownie. Musi iść przez komendę — Go tworzy te pliki tylko do odczytu i rm -rf się na nich wywala",
+      "source": "https://go.dev/ref/mod#module-cache"
+    },
+    {
+      "id": "go.buildcache",
+      "app": "Go",
+      "title": "Cache kompilacji",
+      "tier": "safe",
+      "detect": "~/Library/Caches/go-build",
+      "action": { "kind": "command", "bins": ["/opt/homebrew/bin/go", "/usr/local/go/bin/go", "/usr/local/bin/go"], "args": ["clean", "-cache"] },
+      "reclaims": "Następna kompilacja będzie wolniejsza",
+      "source": "https://pkg.go.dev/cmd/go"
+    },
+    {
+      "id": "gradle.build-cache",
+      "app": "Gradle",
+      "title": "Cache budowania",
+      "tier": "safe",
+      "detect": "~/.gradle/caches/build-cache-1",
+      "action": { "kind": "removeContents", "path": "~/.gradle/caches/build-cache-1" },
+      "requiresQuit": [{ "kind": "executablePath", "value": "/GradleDaemon", "displayName": "demon Gradle" }],
+      "reclaims": "Następny build bez przyspieszenia z cache; Gradle i tak czyści to po 7 dniach",
+      "source": "https://docs.gradle.org/current/userguide/directory_layout.html"
+    },
+    {
+      "id": "gradle.modules",
+      "app": "Gradle",
+      "title": "Pobrane zależności (modules-2)",
+      "tier": "caveat",
+      "detect": "~/.gradle/caches/modules-2",
+      "action": { "kind": "removeContents", "path": "~/.gradle/caches/modules-2" },
+      "requiresQuit": [{ "kind": "executablePath", "value": "/GradleDaemon", "displayName": "demon Gradle" }],
+      "reclaims": "Przy dużym projekcie Android to mogą być gigabajty do ponownego pobrania. Gradle sam usuwa nieużywane wpisy po 30 dniach",
+      "source": "https://docs.gradle.org/current/userguide/directory_layout.html"
+    },
+
+    {
+      "id": "androidstudio.indexes",
+      "app": "Android Studio",
+      "title": "Indeksy i cache kompilacji",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Google/AndroidStudio*",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Google/AndroidStudio*/caches" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.android.studio", "displayName": "Android Studio" }],
+      "reclaims": "Ponowne indeksowanie projektu — minuty przy dużym repozytorium. Local History jest chroniona i nie zostanie ruszona",
+      "source": "https://developer.android.com/studio/troubleshoot"
+    },
+    {
+      "id": "androidstudio.index",
+      "app": "Android Studio",
+      "title": "Indeks symboli",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Google/AndroidStudio*",
+      "action": { "kind": "removeContents", "path": "~/Library/Caches/Google/AndroidStudio*/index" },
+      "requiresQuit": [{ "kind": "bundleIdentifier", "value": "com.google.android.studio", "displayName": "Android Studio" }],
+      "reclaims": "Ponowne indeksowanie projektu",
+      "source": "https://www.jetbrains.com/help/idea/invalidate-caches.html"
+    },
+    {
+      "id": "platformio.cache",
+      "app": "PlatformIO",
+      "title": "Cache pobrań i zapytań API",
+      "tier": "safe",
+      "detect": "~/.platformio",
+      "action": { "kind": "command", "bins": ["~/.pyenv/shims/pio", "~/.platformio/penv/bin/pio", "/opt/homebrew/bin/pio"], "args": ["system", "prune", "--cache", "--force"] },
+      "reclaims": "Tylko cache — bez flagi --cache ta sama komenda odinstalowałaby też nieużywane toolchainy",
+      "source": "https://docs.platformio.org/en/latest/core/userguide/system/cmd_prune.html"
+    },
+
+    {
+      "id": "docker.system-prune",
+      "app": "Docker",
+      "title": "Zatrzymane kontenery, nieużywane sieci i wiszące obrazy",
+      "tier": "caveat",
+      "detect": "/Applications/Docker.app",
+      "action": { "kind": "command", "bins": ["/usr/local/bin/docker", "/Applications/Docker.app/Contents/Resources/bin/docker", "/opt/homebrew/bin/docker"], "args": ["system", "prune", "--force"] },
+      "reclaims": "Wolumeny są celowo pominięte — bez --volumes Docker nie tknie baz danych. Uwaga: plik Docker.raw nie zmniejszy się sam, miejsce wraca dopiero do puli VM",
+      "source": "https://docs.docker.com/reference/cli/docker/system/prune/"
+    },
+    {
+      "id": "docker.builder-prune",
+      "app": "Docker",
+      "title": "Cache budowania obrazów",
+      "tier": "safe",
+      "detect": "/Applications/Docker.app",
+      "action": { "kind": "command", "bins": ["/usr/local/bin/docker", "/Applications/Docker.app/Contents/Resources/bin/docker", "/opt/homebrew/bin/docker"], "args": ["builder", "prune", "--force"] },
+      "reclaims": "Następny docker build bez przyspieszenia z cache",
+      "source": "https://docs.docker.com/reference/cli/docker/buildx/prune/"
+    },
+    {
+      "id": "homebrew.cleanup",
+      "app": "Homebrew",
+      "title": "Stare pobrania i wersje",
+      "tier": "safe",
+      "detect": "~/Library/Caches/Homebrew",
+      "action": { "kind": "command", "bins": ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"], "args": ["cleanup"] },
+      "reclaims": "Pobrania starsze niż 120 dni; pliki dla zainstalowanych formuł zostają",
+      "source": "https://docs.brew.sh/Manpage"
+    },
+    {
+      "id": "nvim.cache",
+      "app": "Neovim",
+      "title": "Cache",
+      "tier": "safe",
+      "detect": "~/.cache/nvim",
+      "action": { "kind": "removeContents", "path": "~/.cache/nvim" },
+      "reclaims": "Odtwarzalne artefakty i logi. Wtyczki i undo leżą gdzie indziej i są chronione",
+      "source": "https://github.com/neovim/neovim/blob/master/src/nvim/os/stdpaths.c"
+    },
+    {
+      "id": "unlighthouse.cache",
+      "app": "Unlighthouse",
+      "title": "Wyniki skanów",
+      "tier": "safe",
+      "detect": "~/.unlighthouse",
+      "action": { "kind": "removeContents", "path": "~/.unlighthouse" },
+      "reclaims": "Skany trzeba będzie powtórzyć",
+      "source": "https://unlighthouse.dev/guide/guides/cache"
+    },
+    {
+      "id": "sonar.cache",
+      "app": "SonarScanner",
+      "title": "Pobrane analizatory",
+      "tier": "safe",
+      "detect": "~/.sonar/cache",
+      "action": { "kind": "removeContents", "path": "~/.sonar/cache" },
+      "reclaims": "Analizatory pobiorą się z serwera Sonar przy następnym skanie",
+      "source": "https://docs.sonarsource.com/sonarqube-server/latest/analyzing-source-code/scanners/sonarscanner/"
+    },
+    {
+      "id": "composer.cache",
+      "app": "Composer",
+      "title": "Cache pakietów",
+      "tier": "safe",
+      "detect": "~/.composer/cache",
+      "action": { "kind": "command", "bins": ["/usr/local/bin/composer", "/opt/homebrew/bin/composer"], "args": ["clear-cache"] },
+      "reclaims": "Pakiety pobiorą się ponownie. Sam katalog ~/.composer jest chroniony — trzyma klucze do weryfikacji self-update",
+      "source": "https://getcomposer.org/doc/03-cli.md"
+    },
+    {
+      "id": "duckdb.extensions",
+      "app": "DuckDB",
+      "title": "Pobrane rozszerzenia",
+      "tier": "safe",
+      "detect": "~/.duckdb/extensions",
+      "action": { "kind": "removeContents", "path": "~/.duckdb/extensions" },
+      "reclaims": "Rozszerzenia pobiorą się przy następnym INSTALL — wymaga sieci",
+      "source": "https://duckdb.org/docs/stable/core_extensions/overview.html"
+    },
+
+    {
+      "id": "report.autodesk-webdeploy",
+      "app": "Autodesk Fusion",
+      "title": "Zainstalowane wersje aplikacji (webdeploy)",
+      "tier": "protected",
+      "detect": "~/Library/Application Support/Autodesk/webdeploy",
+      "action": { "kind": "reportOnly", "path": "~/Library/Application Support/Autodesk/webdeploy" },
+      "reclaims": "To nie cache tylko zainstalowane wersje Fusion. Czyść przez instalator Autodesk, nie ręcznie",
+      "source": "https://www.autodesk.com/support/technical/article/caas/sfdcarticles/sfdcarticles/How-to-uninstall-Fusion-360.html"
+    },
+    {
+      "id": "report.claude-desktop",
+      "app": "Claude",
+      "title": "Dane aplikacji Claude",
+      "tier": "protected",
+      "detect": "~/Library/Application Support/Claude",
+      "action": { "kind": "reportOnly", "path": "~/Library/Application Support/Claude" },
+      "reclaims": "Transkrypty sesji, konfiguracja MCP, obrazy VM i tokeny. Świadomie nie ruszamy niczego w tym katalogu",
+      "source": "https://modelcontextprotocol.io/docs/develop/connect-local-servers"
+    },
+    {
+      "id": "report.claude-home",
+      "app": "Claude",
+      "title": "Katalog roboczy Claude Code",
+      "tier": "protected",
+      "detect": "~/.claude",
+      "action": { "kind": "reportOnly", "path": "~/.claude" },
+      "reclaims": "Projekty, plany, historia plików i wtyczki",
+      "source": "https://docs.claude.com/en/docs/claude-code/settings"
+    },
+    {
+      "id": "report.wp-env",
+      "app": "wp-env",
+      "title": "Lokalne instalacje WordPress",
+      "tier": "protected",
+      "detect": "~/.wp-env",
+      "action": { "kind": "reportOnly", "path": "~/.wp-env" },
+      "reclaims": "Bazy tych stron siedzą w wolumenach Dockera. Czyść komendą wp-env destroy w katalogu projektu",
+      "source": "https://developer.wordpress.org/block-editor/reference-guides/packages/packages-env/"
+    },
+    {
+      "id": "report.vscode-extensions",
+      "app": "Visual Studio Code",
+      "title": "Zainstalowane rozszerzenia",
+      "tier": "protected",
+      "detect": "~/.vscode/extensions",
+      "action": { "kind": "reportOnly", "path": "~/.vscode/extensions" },
+      "reclaims": "To nie cache. Odinstaluj niepotrzebne przez code --uninstall-extension",
+      "source": "https://code.visualstudio.com/docs/configure/extensions/extension-marketplace"
+    },
+    {
+      "id": "report.docker-vm",
+      "app": "Docker",
+      "title": "Dysk maszyny wirtualnej",
+      "tier": "protected",
+      "detect": "~/Library/Containers/com.docker.docker/Data",
+      "action": { "kind": "reportOnly", "path": "~/Library/Containers/com.docker.docker/Data" },
+      "reclaims": "Jeden plik z wszystkimi obrazami, kontenerami i wolumenami. Zmniejsza się wyłącznie przez Docker Desktop → Troubleshoot",
+      "source": "https://docs.docker.com/desktop/troubleshoot-and-support/troubleshoot/"
+    },
+    {
+      "id": "report.android-avd",
+      "app": "Android",
+      "title": "Dyski emulatorów",
+      "tier": "protected",
+      "detect": "~/.android/avd",
+      "action": { "kind": "reportOnly", "path": "~/.android/avd" },
+      "reclaims": "Zainstalowane aplikacje testowe, dane i snapshoty. Usuwaj przez avdmanager delete avd",
+      "source": "https://developer.android.com/studio/run/managing-avds"
+    },
+    {
+      "id": "report.android-sdk",
+      "app": "Android",
+      "title": "Android SDK",
+      "tier": "protected",
+      "detect": "~/Library/Android/sdk",
+      "action": { "kind": "reportOnly", "path": "~/Library/Android/sdk" },
+      "reclaims": "Platformy, build-tools, NDK i obrazy systemowe. Usuwaj przez sdkmanager --uninstall",
+      "source": "https://developer.android.com/studio/intro/studio-config"
+    },
+    {
+      "id": "report.safari",
+      "app": "Safari",
+      "title": "Cache Safari",
+      "tier": "protected",
+      "detect": "~/Library/Containers/com.apple.Safari/Data/Library/Caches",
+      "action": { "kind": "reportOnly", "path": "~/Library/Containers/com.apple.Safari/Data/Library/Caches" },
+      "reclaims": "Kontener chroniony przez TCC. Wyczyść z poziomu Safari → Wyczyść historię",
+      "source": "https://support.apple.com/guide/mac-help/clear-your-browsing-history-in-safari-mchle6ea5e30/mac"
+    }
+  ]
+}

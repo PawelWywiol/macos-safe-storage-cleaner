@@ -77,6 +77,12 @@ public struct Scanner: Sendable {
     private let ageGate: AgeGate
     private let measurer = DirectoryMeasurer()
 
+    /// Scanning is I/O bound, so a handful of parallel walks saturates the disk without
+    /// occupying the whole machine. Capped well below the core count on purpose.
+    static var concurrencyLimit: Int {
+        max(2, min(4, ProcessInfo.processInfo.activeProcessorCount / 4))
+    }
+
     public init(
         catalog: RuleCatalog,
         denylist: Denylist,
@@ -101,14 +107,25 @@ public struct Scanner: Sendable {
         let active = catalog.activeRules()
         var findings: [Finding] = []
 
-        // One child task per rule. Utility priority: this runs unattended and must never
-        // compete with whatever the user is actually doing.
+        // Bounded concurrency, not one task per rule. Utility priority alone still let the
+        // scan saturate several cores at once, which is the wrong behaviour for something
+        // that runs unattended every few hours. This keeps a few walks in flight — enough to
+        // stay I/O bound — while leaving the machine to whatever the user is actually doing.
+        let limit = Self.concurrencyLimit
         await withTaskGroup(of: Finding?.self) { group in
-            for rule in active {
+            var index = 0
+            while index < min(limit, active.count) {
+                let rule = active[index]
                 group.addTask(priority: .utility) { self.evaluate(rule, now: now) }
+                index += 1
             }
-            for await finding in group {
+            while let finding = await group.next() {
                 if let finding { findings.append(finding) }
+                if index < active.count {
+                    let rule = active[index]
+                    group.addTask(priority: .utility) { self.evaluate(rule, now: now) }
+                    index += 1
+                }
             }
         }
 

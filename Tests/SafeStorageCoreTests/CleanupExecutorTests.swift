@@ -392,6 +392,130 @@ struct CleanupExecutorTests {
 
         #expect(report.trashedBytes == 0)
     }
+
+    // MARK: - Project sweeps
+
+    private func sweepTarget(
+        id: String = "node", relativePath: String = "node_modules",
+        markers: [String] = ["package.json"]
+    ) -> SweepTarget {
+        SweepTarget(
+            id: id, label: relativePath, ecosystem: "Node", relativePath: relativePath,
+            markers: markers, tier: .caveat, reclaims: "deps", source: "https://example.com")
+    }
+
+    private func sweepExecutor(remover: ItemRemover, home: String) -> CleanupExecutor {
+        CleanupExecutor(
+            denylist: Denylist(entries: []),
+            firmlinks: FirmlinkBoundaries(paths: []),
+            processGuard: ProcessGuard(inspector: StubInspector(bundles: [])),
+            remover: remover,
+            dryRun: false,
+            home: home
+        )
+    }
+
+    @Test("A swept artifact goes to the Trash and can be undone")
+    func sweepTrashesTheArtifact() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        try tree.file("code/app/package.json", bytes: 10)
+        let modules = try tree.directory("code/app/node_modules")
+        try tree.file("code/app/node_modules/dep.js", bytes: 4096)
+
+        let remover = RecordingRemover()
+        let report = sweepExecutor(remover: remover, home: tree.root.path).execute(
+            [],
+            sweeps: [
+                SweepInstruction(
+                    target: sweepTarget(),
+                    candidate: SweepCandidate(
+                        targetID: "node",
+                        projectPath: tree.root.appendingPathComponent("code/app").path,
+                        path: modules.path, measurement: .init()))
+            ])
+
+        #expect(remover.removed == [modules.path])
+        #expect(report.undoMap.count == 1)
+    }
+
+    /// The scan's verdict is a snapshot. If the marker file is gone by the time the user
+    /// presses the button, the directory is no longer demonstrably a dependency tree — and a
+    /// cleaner that acts on a stale verdict is exactly how a cleaner deletes the wrong thing.
+    @Test("A project that lost its marker file is refused at execution time")
+    func vanishedMarkerRefusesTheSweep() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        let modules = try tree.directory("code/app/node_modules")
+        try tree.file("code/app/node_modules/dep.js", bytes: 4096)
+
+        let remover = RecordingRemover()
+        let report = sweepExecutor(remover: remover, home: tree.root.path).execute(
+            [],
+            sweeps: [
+                SweepInstruction(
+                    target: sweepTarget(),
+                    candidate: SweepCandidate(
+                        targetID: "node",
+                        projectPath: tree.root.appendingPathComponent("code/app").path,
+                        path: modules.path, measurement: .init()))
+            ])
+
+        #expect(remover.removed.isEmpty)
+        #expect(report.refusals.count == 1)
+    }
+
+    /// A candidate is only ever allowed to name `<project>/<relative path>`. Without this the
+    /// path in the candidate would be trusted, and a candidate is the one piece of state that
+    /// travels from a scan minutes ago into a live deletion.
+    @Test("A candidate whose path does not match its target is refused")
+    func mismatchedPathRefusesTheSweep() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        try tree.file("code/app/package.json", bytes: 10)
+        let source = try tree.directory("code/app/src")
+        try tree.file("code/app/src/main.ts", bytes: 4096)
+
+        let remover = RecordingRemover()
+        let report = sweepExecutor(remover: remover, home: tree.root.path).execute(
+            [],
+            sweeps: [
+                SweepInstruction(
+                    target: sweepTarget(),
+                    candidate: SweepCandidate(
+                        targetID: "node",
+                        projectPath: tree.root.appendingPathComponent("code/app").path,
+                        path: source.path, measurement: .init()))
+            ])
+
+        #expect(remover.removed.isEmpty)
+        #expect(report.refusals.count == 1)
+    }
+
+    @Test("A sweep pointed outside the home directory is refused")
+    func sweepOutsideHomeIsRefused() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        try tree.file("code/app/package.json", bytes: 10)
+        let modules = try tree.directory("code/app/node_modules")
+
+        let remover = RecordingRemover()
+        // A home directory the fixture does not live under: the same instruction that works
+        // above must now be refused purely because of where it points.
+        let report = sweepExecutor(remover: remover, home: "/nowhere").execute(
+            [],
+            sweeps: [
+                SweepInstruction(
+                    target: sweepTarget(),
+                    candidate: SweepCandidate(
+                        targetID: "node",
+                        projectPath: tree.root.appendingPathComponent("code/app").path,
+                        path: modules.path, measurement: .init()))
+            ])
+
+        #expect(remover.removed.isEmpty)
+        #expect(report.refusals.count == 1)
+    }
 }
 
 @Suite("SystemCommandRunner")

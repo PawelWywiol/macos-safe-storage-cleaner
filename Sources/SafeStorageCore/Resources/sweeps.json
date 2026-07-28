@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "sweeps": [
+    {
+      "id": "node.modules",
+      "label": "node_modules",
+      "ecosystem": "Node.js",
+      "relativePath": "node_modules",
+      "markers": ["package.json"],
+      "tier": "caveat",
+      "reclaims": "Zainstalowane zależności. Wracają po npm/pnpm/yarn install — potrzebna sieć. Przy pnpm to twarde dowiązania do store'u, więc sam store zostaje nietknięty.",
+      "source": "https://docs.npmjs.com/cli/v11/configuring-npm/folders"
+    },
+    {
+      "id": "vite.cache",
+      "label": "node_modules/.vite",
+      "ecosystem": "Vite",
+      "relativePath": "node_modules/.vite",
+      "markers": ["package.json"],
+      "tier": "safe",
+      "reclaims": "Prebundlowane zależności Vite. Dokumentacja wprost dopuszcza ręczne skasowanie katalogu — odtwarza się przy następnym starcie.",
+      "source": "https://vite.dev/config/shared-options.html#cachedir"
+    },
+    {
+      "id": "next.build",
+      "label": ".next",
+      "ecosystem": "Next.js",
+      "relativePath": ".next",
+      "markers": ["package.json"],
+      "tier": "safe",
+      "reclaims": "Katalog builda Next.js. Odtwarza go next build lub next dev.",
+      "source": "https://nextjs.org/docs/app/api-reference/config/next-config-js/distDir"
+    },
+    {
+      "id": "turbo.cache",
+      "label": ".turbo",
+      "ecosystem": "Turborepo",
+      "relativePath": ".turbo",
+      "markers": ["package.json"],
+      "tier": "safe",
+      "reclaims": "Lokalny cache zadań Turborepo (.turbo/cache) i logi. Następne turbo run przeliczy zadania od nowa.",
+      "source": "https://turborepo.dev/docs/crafting-your-repository/caching"
+    },
+    {
+      "id": "nuxt.build",
+      "label": ".nuxt",
+      "ecosystem": "Nuxt",
+      "relativePath": ".nuxt",
+      "markers": ["package.json"],
+      "tier": "safe",
+      "reclaims": "Katalog developerski Nuxt. Dokumentacja mówi wprost: cały katalog jest tworzony od nowa przy nuxt dev.",
+      "source": "https://nuxt.com/docs/4.x/directory-structure/nuxt"
+    },
+    {
+      "id": "sveltekit.out",
+      "label": ".svelte-kit",
+      "ecosystem": "SvelteKit",
+      "relativePath": ".svelte-kit",
+      "markers": ["package.json"],
+      "tier": "safe",
+      "reclaims": "Katalog roboczy SvelteKit (outDir). Zapisywany przy dev i build, wykluczony z kontroli wersji.",
+      "source": "https://svelte.dev/docs/kit/configuration#outDir"
+    },
+    {
+      "id": "parcel.cache",
+      "label": ".parcel-cache",
+      "ecosystem": "Parcel",
+      "relativePath": ".parcel-cache",
+      "markers": ["package.json"],
+      "tier": "safe",
+      "reclaims": "Cache Parcela (domyślny --cache-dir). Kolejny build będzie wolniejszy, nic nie ginie.",
+      "source": "https://parceljs.org/features/cli/"
+    },
+    {
+      "id": "angular.cache",
+      "label": ".angular/cache",
+      "ecosystem": "Angular",
+      "relativePath": ".angular/cache",
+      "markers": ["angular.json"],
+      "tier": "safe",
+      "reclaims": "Cache builda Angulara (domyślne cache.path). Odtwarza się przy następnym ng build.",
+      "source": "https://angular.dev/reference/configs/workspace-config"
+    },
+    {
+      "id": "cargo.target",
+      "label": "target",
+      "ecosystem": "Rust / Cargo",
+      "relativePath": "target",
+      "markers": ["Cargo.toml"],
+      "tier": "caveat",
+      "reclaims": "Katalog wyjściowy Cargo. Bezpieczny do usunięcia, ale pełny rebuild dużego projektu to minuty.",
+      "source": "https://doc.rust-lang.org/cargo/reference/build-cache.html"
+    }
+  ]
+}

@@ -8,12 +8,28 @@ struct PanelView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            content
-            Divider()
-            footer
+
+            // Tabs rather than one long list: the rule catalog is ~70 rows, and putting it in
+            // front of someone who only wants to press "clean" on a saved profile buries the
+            // one control they came for.
+            TabView(selection: $model.tab) {
+                ProfilesTabView(model: model)
+                    .tabItem { Label("Profile", systemImage: "square.stack.3d.up") }
+                    .tag(AppModel.Tab.profiles)
+
+                RulesTabView(model: model)
+                    .tabItem { Label("Reguły", systemImage: "checklist") }
+                    .tag(AppModel.Tab.rules)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+
+            if model.lastReport != nil || model.phase == .cleaning {
+                Divider()
+                footer
+            }
         }
-        .frame(width: 420)
-        .frame(maxHeight: 620)
+        .frame(width: 500, height: 680)
     }
 
     // MARK: - Header
@@ -24,6 +40,9 @@ struct PanelView: View {
                 Text("Miejsce na dysku")
                     .font(.headline)
                 Spacer()
+                if model.phase == .scanning {
+                    ProgressView().controlSize(.small)
+                }
                 Button {
                     Task { await model.scan() }
                 } label: {
@@ -32,6 +51,11 @@ struct PanelView: View {
                 .buttonStyle(.borderless)
                 .disabled(model.phase == .scanning)
                 .help("Skanuj ponownie")
+
+                Button("Zakończ") { NSApplication.shared.terminate(nil) }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .font(.callout)
             }
 
             if let volume = model.volume {
@@ -41,6 +65,11 @@ struct PanelView: View {
 
             if !model.hasFullDiskAccess {
                 permissionNotice
+            }
+            if case .failed(let message) = model.phase {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
             }
         }
         .padding(16)
@@ -70,66 +99,18 @@ struct PanelView: View {
         .background(.quaternary, in: .rect(cornerRadius: 8))
     }
 
-    // MARK: - Content
-
-    @ViewBuilder
-    private var content: some View {
-        switch model.phase {
-        case .scanning where model.result == nil:
-            centered {
-                ProgressView("Skanowanie…")
-                    .controlSize(.small)
-            }
-
-        case .failed(let message):
-            centered {
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.secondary)
-            }
-
-        default:
-            if model.groups.isEmpty {
-                centered {
-                    Label("Nie znaleziono nic do odzyskania", systemImage: "checkmark.circle")
-                        .foregroundStyle(.secondary)
-                }
-            } else {
-                findingsList
-            }
-        }
-    }
-
-    private var findingsList: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(model.groups) { group in
-                    let visible = group.findings.filter(model.isVisible)
-                    if !visible.isEmpty {
-                        GroupHeader(app: group.app, bytes: group.totalMeasuredBytes)
-                        ForEach(visible) { finding in
-                            FindingRow(
-                                finding: finding,
-                                isSelected: model.selection.contains(finding.id),
-                                toggle: { model.toggle(finding) }
-                            )
-                        }
-                    }
-                }
-            }
-            .padding(.vertical, 4)
-        }
-    }
-
-    private func centered<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        VStack { content() }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 48)
-    }
-
     // MARK: - Footer
 
+    @ViewBuilder
     private var footer: some View {
         VStack(spacing: 10) {
+            if model.phase == .cleaning {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Przenoszę do Kosza…").font(.callout)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let report = model.lastReport {
                 CleanupReportView(
                     report: report,
@@ -137,37 +118,13 @@ struct PanelView: View {
                     dismiss: model.dismissReport
                 )
             }
-
-            Toggle("Pokaż pozycje z zastrzeżeniem", isOn: $model.showsCaveats)
-                .toggleStyle(.checkbox)
-                .font(.callout)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            HStack {
-                Button("Zakończ") { NSApplication.shared.terminate(nil) }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Button {
-                    Task { await model.clean() }
-                } label: {
-                    if model.phase == .cleaning {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text("Przenieś do Kosza (\(Format.bytes(model.selectedBytes)))")
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!model.canClean)
-            }
         }
         .padding(16)
     }
 }
 
-private struct GroupHeader: View {
+/// Shared by both tabs so a group of rows looks the same wherever it appears.
+struct GroupHeader: View {
     let app: String
     let bytes: Int64
 

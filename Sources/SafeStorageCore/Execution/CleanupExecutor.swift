@@ -69,6 +69,8 @@ public struct CleanupExecutor: Sendable {
     private let remover: ItemRemover
     private let commandRunner: CommandExecuting
     private let dryRun: Bool
+    /// Overridable only so tests can act on a fixture tree outside the real home directory.
+    private let home: String
 
     public init(
         denylist: Denylist,
@@ -76,7 +78,8 @@ public struct CleanupExecutor: Sendable {
         processGuard: ProcessGuard = ProcessGuard(inspector: SystemProcessInspector()),
         remover: ItemRemover = TrashRemover(),
         commandRunner: CommandExecuting = SystemCommandRunner(),
-        dryRun: Bool = false
+        dryRun: Bool = false,
+        home: String = NSHomeDirectory()
     ) {
         self.denylist = denylist
         self.firmlinks = firmlinks
@@ -84,21 +87,24 @@ public struct CleanupExecutor: Sendable {
         self.remover = remover
         self.commandRunner = commandRunner
         self.dryRun = dryRun
+        self.home = home
     }
 
-    public func execute(_ findings: [Finding]) -> CleanupReport {
+    public func execute(_ findings: [Finding], sweeps: [SweepInstruction] = []) -> CleanupReport {
         let before = try? VolumeStats.current()
 
         var outcomes: [CleanupOutcome] = []
         var undoMap: [String: String] = [:]
 
-        for finding in findings {
-            let outcome = perform(finding)
+        func record(_ outcome: CleanupOutcome) {
             if case .trashed(let moved) = outcome.result {
                 undoMap.merge(moved) { current, _ in current }
             }
             outcomes.append(outcome)
         }
+
+        for finding in findings { record(perform(finding)) }
+        for sweep in sweeps { record(perform(sweep)) }
 
         let after = try? VolumeStats.current()
         var freed: Int64 = 0
@@ -109,7 +115,8 @@ public struct CleanupExecutor: Sendable {
         return CleanupReport(
             outcomes: outcomes,
             measuredFreedBytes: freed,
-            expectedBytes: findings.reduce(0) { $0 + $1.reclaimableBytes },
+            expectedBytes: findings.reduce(0) { $0 + $1.reclaimableBytes }
+                + sweeps.reduce(0) { $0 + $1.candidate.reclaimableBytes },
             undoMap: undoMap,
             wasDryRun: dryRun
         )
@@ -127,6 +134,57 @@ public struct CleanupExecutor: Sendable {
             }
         }
         return failures
+    }
+
+    // MARK: - Per-sweep execution
+
+    /// Everything the sweep established at scan time is established again here, from scratch.
+    /// The project may have been moved onto a symlinked path, the marker file may be gone, the
+    /// artifact may have been replaced by something else — and the scan result carries none of
+    /// that. Re-deriving the verdict from the filesystem is the only version that is true now.
+    private func perform(_ sweep: SweepInstruction) -> CleanupOutcome {
+        let candidate = sweep.candidate
+        let target = sweep.target
+
+        func outcome(_ result: CleanupOutcome.Result) -> CleanupOutcome {
+            CleanupOutcome(
+                ruleID: "sweep:\(target.id)",
+                ruleTitle: "\(target.label) — \(candidate.projectName)",
+                result: result,
+                expectedBytes: candidate.reclaimableBytes)
+        }
+
+        let project = FilePath.lexical(candidate.projectPath)
+        let path = FilePath.lexical(candidate.path)
+
+        if let rejection = ProjectRoot.rejection(
+            for: project, denylist: denylist, firmlinks: firmlinks, home: home)
+        {
+            return outcome(.refused(reason: "\(rejection)"))
+        }
+        // The artifact must still be exactly where the target says it belongs relative to the
+        // project. Anything else means the candidate no longer describes what is on disk.
+        guard path == project + "/" + target.relativePath else {
+            return outcome(.refused(reason: "Ścieżka nie zgadza się z regułą sprzątania"))
+        }
+        guard
+            target.markers.contains(where: {
+                FilePath.existsWithoutFollowingLinks(project + "/" + $0)
+            })
+        else {
+            return outcome(.refused(reason: "To już nie wygląda na projekt \(target.ecosystem)"))
+        }
+        guard FilePath.existsWithoutFollowingLinks(path) else {
+            return outcome(.refused(reason: "Nic tu już nie ma"))
+        }
+
+        guard
+            let itemGuard = try? PathGuard(
+                root: URL(fileURLWithPath: project), denylist: denylist, firmlinks: firmlinks)
+        else {
+            return outcome(.refused(reason: "Nie można zweryfikować folderu projektu"))
+        }
+        return removeItems([URL(fileURLWithPath: path)], guardedBy: itemGuard, outcome: outcome)
     }
 
     // MARK: - Per-rule execution
@@ -198,8 +256,13 @@ public struct CleanupExecutor: Sendable {
         }
     }
 
+    /// `guardedBy` lets a caller that already knows the enclosing root reuse it. Without one,
+    /// each item is guarded against its own parent directory, which is the right root for a
+    /// catalog rule but too narrow for a sweep, where the project is the root.
     private func removeItems(
-        _ urls: [URL], outcome: (CleanupOutcome.Result) -> CleanupOutcome
+        _ urls: [URL],
+        guardedBy sharedGuard: PathGuard? = nil,
+        outcome: (CleanupOutcome.Result) -> CleanupOutcome
     ) -> CleanupOutcome {
         var moved: [String: String] = [:]
         var failures: [String] = []
@@ -215,9 +278,10 @@ public struct CleanupExecutor: Sendable {
                 return outcome(.refused(reason: "Chroniona ścieżka: \(violation.reason)"))
             }
             guard
-                let itemGuard = try? PathGuard(
-                    root: url.deletingLastPathComponent(), denylist: denylist,
-                    firmlinks: firmlinks)
+                let itemGuard = sharedGuard
+                    ?? (try? PathGuard(
+                        root: url.deletingLastPathComponent(), denylist: denylist,
+                        firmlinks: firmlinks))
             else {
                 failures.append("\(url.lastPathComponent): nie można zweryfikować katalogu")
                 continue

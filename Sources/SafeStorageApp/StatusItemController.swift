@@ -84,7 +84,7 @@ final class StatusItemController {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 420, height: 520),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 680),
             styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel, .closable],
             backing: .buffered,
             defer: false

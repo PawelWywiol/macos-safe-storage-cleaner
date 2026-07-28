@@ -73,6 +73,92 @@ enum CommandLineReport {
         print(failures.isEmpty ? "Cofnięto wszystko" : "Cofnięcie nieudane: \(failures)")
     }
 
+    /// Read-only report for one project folder. Exists for the same reason `--clean` does:
+    /// a sweep that has only ever run against a fixture directory is untested.
+    static func projects(root: String, sweepID: String? = nil, thenUndo: Bool = false) throws {
+        let denylist = try Denylist.bundled()
+        let catalog = try SweepCatalog.bundled()
+
+        let defects = catalog.defects()
+        guard defects.isEmpty else {
+            for defect in defects {
+                FileHandle.standardError.write(Data("DEFEKT: \(defect)\n".utf8))
+            }
+            exit(1)
+        }
+
+        let started = Date()
+        let result = ProjectSweeper(catalog: catalog, denylist: denylist)
+            .sweep(root: root, targetIDs: Set(catalog.targets.map(\.id)))
+
+        if let rejection = result.rejection {
+            FileHandle.standardError.write(Data("Folder odrzucony: \(rejection)\n".utf8))
+            exit(1)
+        }
+
+        print("\(result.root) — \(result.projectCount) projektów")
+        if result.wasTruncated {
+            print("UWAGA: przerwano na limicie katalogów, lista jest niepełna")
+        }
+
+        var perTarget: [String: (count: Int, bytes: Int64)] = [:]
+        for candidate in result.candidates {
+            perTarget[candidate.targetID, default: (0, 0)].count += 1
+            perTarget[candidate.targetID, default: (0, 0)].bytes += candidate.reclaimableBytes
+        }
+        for target in catalog.targets {
+            guard let entry = perTarget[target.id] else { continue }
+            print("  \(target.label): \(entry.count) × — \(bytes(entry.bytes))")
+        }
+
+        let total = result.candidates.reduce(Int64(0)) { $0 + $1.reclaimableBytes }
+        print("Razem do odzyskania: do \(bytes(total))")
+        print("Czas: \(String(format: "%.1f", Date().timeIntervalSince(started))) s")
+
+        guard let sweepID else { return }
+        try sweepClean(
+            result: result, catalog: catalog, denylist: denylist, sweepID: sweepID,
+            thenUndo: thenUndo)
+    }
+
+    /// Real, single-target sweep on the smallest candidate found. Deliberately the smallest:
+    /// the point is to exercise the executor against a real project, not to reclaim space.
+    private static func sweepClean(
+        result: SweepResult, catalog: SweepCatalog, denylist: Denylist, sweepID: String,
+        thenUndo: Bool
+    ) throws {
+        guard let target = catalog.target(id: sweepID) else {
+            FileHandle.standardError.write(Data("Nie ma reguły sprzątania '\(sweepID)'\n".utf8))
+            exit(1)
+        }
+        guard
+            let candidate = result.candidates
+                .filter({ $0.targetID == sweepID })
+                .min(by: { $0.reclaimableBytes < $1.reclaimableBytes })
+        else {
+            FileHandle.standardError.write(Data("Nic nie znaleziono dla '\(sweepID)'\n".utf8))
+            exit(1)
+        }
+
+        print("\n— Sprzątanie \(target.label) w \(candidate.projectName) —")
+        print("Ścieżka: \(candidate.path) (\(bytes(candidate.reclaimableBytes)))")
+
+        let executor = CleanupExecutor(denylist: denylist)
+        let report = executor.execute(
+            [], sweeps: [SweepInstruction(target: target, candidate: candidate)])
+
+        for outcome in report.outcomes {
+            print("  \(outcome.ruleID): \(outcome.result)")
+        }
+        if report.trashedBytes > 0 {
+            print("Do Kosza: \(bytes(report.trashedBytes)) — miejsce wróci po opróżnieniu Kosza")
+        }
+
+        guard thenUndo else { return }
+        let failures = executor.undo(report.undoMap)
+        print(failures.isEmpty ? "Cofnięto wszystko" : "Cofnięcie nieudane: \(failures)")
+    }
+
     private static func printVolume(_ volume: VolumeStats) {
         print("Dysk: \(bytes(volume.used)) z \(bytes(volume.total)) zajęte")
         print("  wolne wg Findera:  \(bytes(volume.availableForImportantUsage))")

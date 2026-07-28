@@ -10,7 +10,10 @@ let package = Package(
     targets: [
         .target(
             name: "SafeStorageCore",
-            resources: [.copy("Resources/rules.json"), .copy("Resources/denylist.json")]
+            resources: [
+                .copy("Resources/rules.json"), .copy("Resources/denylist.json"),
+                .copy("Resources/sweeps.json"),
+            ]
         ),
         .executableTarget(
             name: "SafeStorageApp",

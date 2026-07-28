@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks that every source URL in rules.json actually resolves.
+# Checks that every source URL in rules.json and sweeps.json actually resolves.
 #
 # This exists because a fabricated citation is invisible to the unit tests: they can assert
 # that a rule *has* an https source, not that the page is real. One shipped rule cited a URL
@@ -12,6 +12,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 RULES="Sources/SafeStorageCore/Resources/rules.json"
+SWEEPS="Sources/SafeStorageCore/Resources/sweeps.json"
 USER_AGENT="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"
 failures=0
 checked=0
@@ -51,6 +52,8 @@ done < <(python3 -c "
 import json
 for r in json.load(open('$RULES'))['rules']:
     print(r['id'], r['tier'], r['source'], sep='\t')
+for s in json.load(open('$SWEEPS'))['sweeps']:
+    print('sweep:' + s['id'], s['tier'], s['source'], sep='\t')
 ")
 
 echo "---"

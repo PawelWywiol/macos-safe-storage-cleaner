@@ -31,7 +31,14 @@ public struct Finding: Sendable, Identifiable {
                 ? "Zamknij \(first.displayName)"
                 : "Zamknij: \(blockers.map(\.displayName).joined(separator: ", "))"
         }
-        if !passesAgeGate { return "Używane w ostatnich dniach" }
+        if !passesAgeGate {
+            // Must match the gate that actually ran. Most rules use the short quiet period, and
+            // reporting those as "in recent days" tells the user to wait days for a 10-minute wait.
+            guard let days = rule.minimumAgeInDays, days > 0 else {
+                return "Zapisywane przed chwilą"
+            }
+            return "Używane w ostatnich \(days) dniach"
+        }
         return nil
     }
 }

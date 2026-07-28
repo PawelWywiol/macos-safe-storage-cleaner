@@ -44,6 +44,37 @@ struct AgeGateTests {
     }
 }
 
+@Suite("Finding.blockedReason")
+struct BlockedReasonTests {
+
+    private func finding(minimumAgeInDays: Int?) -> Finding {
+        let rule = Rule(
+            id: "r", app: "A", title: "Cache", tier: .safe, detect: "/tmp",
+            action: .init(kind: .removeContents, path: "/tmp/x"),
+            minimumAgeInDays: minimumAgeInDays,
+            reclaims: "n/a", source: "https://example.com")
+        var measurement = DirectoryMeasurer.Measurement()
+        measurement.allocatedSize = 1024
+        measurement.fileCount = 1
+        return Finding(
+            rule: rule, paths: ["/tmp/x"], measurement: measurement, blockers: [],
+            passesAgeGate: false)
+    }
+
+    /// Regression: every age-gated row said "used in recent days", but rules without an explicit
+    /// threshold use a ten-minute quiet period. The message told users to wait days for minutes.
+    @Test("A rule on the short quiet period does not claim a multi-day wait")
+    func quietPeriodWording() {
+        #expect(finding(minimumAgeInDays: nil).blockedReason == "Zapisywane przed chwilą")
+        #expect(finding(minimumAgeInDays: 0).blockedReason == "Zapisywane przed chwilą")
+    }
+
+    @Test("A rule with an explicit day threshold reports that threshold")
+    func dayThresholdWording() {
+        #expect(finding(minimumAgeInDays: 30).blockedReason == "Używane w ostatnich 30 dniach")
+    }
+}
+
 @Suite("ProcessGuard")
 struct ProcessGuardTests {
 

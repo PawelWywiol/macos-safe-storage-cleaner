@@ -35,6 +35,44 @@ enum CommandLineReport {
         }
     }
 
+    /// Real, single-rule cleanup. Deliberately narrow: names one rule, refuses anything that is
+    /// not in the safe tier, and prints where every item went. This is how the executor gets
+    /// exercised against a real cache instead of a temporary directory built by a test.
+    static func clean(ruleID: String, thenUndo: Bool) async throws {
+        let catalog = try RuleCatalog.bundled()
+        let denylist = try Denylist.bundled()
+        let result = await Scanner(catalog: catalog, denylist: denylist).scan()
+
+        guard let finding = result.findings(in: .safe).first(where: { $0.rule.id == ruleID }) else {
+            FileHandle.standardError.write(
+                Data("Brak reguły '\(ruleID)' w warstwie bezpiecznej\n".utf8))
+            exit(1)
+        }
+        guard finding.isActionable else {
+            FileHandle.standardError.write(
+                Data("Reguła zablokowana: \(finding.blockedReason ?? "nieznany powód")\n".utf8))
+            exit(1)
+        }
+
+        print("\(finding.rule.title) — oczekiwane \(bytes(finding.reclaimableBytes))")
+        let executor = CleanupExecutor(denylist: denylist)
+        let report = executor.execute([finding])
+
+        for outcome in report.outcomes {
+            print("  \(outcome.ruleID): \(outcome.result)")
+        }
+        if report.trashedBytes > 0 {
+            print(
+                "Do Kosza: \(bytes(report.trashedBytes)) w \(report.undoMap.count) pozycjach "
+                    + "— miejsce wróci po opróżnieniu Kosza")
+        }
+        print("Zwolnione teraz: \(bytes(report.measuredFreedBytes))")
+
+        guard thenUndo else { return }
+        let failures = executor.undo(report.undoMap)
+        print(failures.isEmpty ? "Cofnięto wszystko" : "Cofnięcie nieudane: \(failures)")
+    }
+
     private static func printVolume(_ volume: VolumeStats) {
         print("Dysk: \(bytes(volume.used)) z \(bytes(volume.total)) zajęte")
         print("  wolne wg Findera:  \(bytes(volume.availableForImportantUsage))")

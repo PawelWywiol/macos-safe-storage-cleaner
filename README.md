@@ -38,8 +38,15 @@ Kandydat do usunięcia musi przejść wszystkie pięć. Każda może tylko odrzu
    jest nieaktualny. GUI przez `NSWorkspace`, demony przez `libproc` — nigdy przez `ps`/`pgrep`.
 5. **Bramka wieku** — pomija to, co było zapisywane w ostatnich minutach.
 
-Usuwanie idzie **do Kosza**, nie na trwałe. Działa „Przywróć" w Finderze i „Cofnij" w aplikacji.
-Kosz nigdy nie jest opróżniany automatycznie — to skasowałoby twoje niepowiązane pliki.
+Usuwanie idzie **do Kosza**, nie na trwałe. Kosz nigdy nie jest opróżniany automatycznie — to
+skasowałoby twoje niepowiązane pliki.
+
+Ratunkiem jest **„Cofnij" w aplikacji** — sprawdzone na 400 MB prawdziwego cache, przywrócone
+co do sumy kontrolnej. Na **„Przywróć" w Finderze nie licz**: sprawdzone empirycznie, że ani
+`FileManager.trashItem`, ani `NSWorkspace.recycle` nie zapisują rekordu powrotu (identyczne
+atrybuty rozszerzone, brak wpisu `ptbN` w `.DS_Store` Kosza). Wygląda na to, że tę informację
+zapisuje wyłącznie sam Finder, gdy to on przenosi plik. Pliki da się przeciągnąć z Kosza ręcznie —
+tracisz tylko automatyczny powrót na miejsce.
 
 ## Prywatność
 
@@ -76,7 +83,14 @@ Tryb bez UI, przydatny do weryfikacji katalogu i w CI:
 ```bash
 swift run SafeStorageApp --scan             # raport
 swift run SafeStorageApp --scan --dry-run   # + co by zrobił, bez robienia
+swift run SafeStorageApp --clean <id>       # naprawdę wykonuje JEDNĄ regułę
+swift run SafeStorageApp --clean <id> --undo # …i natychmiast cofa
 ```
+
+`--clean` wymaga podania identyfikatora reguły i odmawia wszystkiego spoza warstwy „bezpieczne".
+Istnieje po to, żeby egzekutor dało się sprawdzić na prawdziwym cache, a nie tylko na katalogu
+tymczasowym zbudowanym przez test — dopóki nikt nie usunął ani jednego prawdziwego pliku,
+„działa" jest hipotezą. Wszystko i tak idzie do Kosza.
 
 Przy pierwszym uruchomieniu przyznaj **Full Disk Access**
 (Ustawienia systemowe → Prywatność i ochrona → Pełny dostęp do dysku). Bez tego część katalogów
@@ -102,8 +116,14 @@ bez `NSApplication`.
 ## Dlaczego liczby są podawane jako „do X GB"
 
 Klony APFS współdzielą bloki, a żadne publiczne API tego nie ujawnia. Suma rozmiarów jest więc
-z definicji **górnym ograniczeniem**. Po operacji aplikacja pokazuje **zmierzoną** różnicę wolnego
-miejsca, nie swoją wcześniejszą prognozę.
+z definicji **górnym ograniczeniem**.
+
+Po operacji podawane są **dwie** liczby, bo przeniesienie do Kosza niczego nie zwalnia — Kosz leży
+na tym samym wolumenie. „Do Kosza: 400 MB" mówi ile przeniesiono, „Zwolnione teraz" pokazuje
+zmierzoną zmianę wolnego miejsca i przy usuwaniu do Kosza wynosi zero **z definicji**. Miejsce
+wraca dopiero po opróżnieniu Kosza, którego aplikacja nigdy nie opróżnia sama. Niezerowe
+„Zwolnione teraz" pochodzi z reguł uruchamiających polecenia (`brew cleanup`, `docker prune`),
+które kasują trwale, bo robią to własnym kodem.
 
 Podobnie wolne miejsce podawane jest dwoma liczbami, bo Finder i `df` się nie zgadzają: różnicę
 stanowią snapshoty Time Machine i pliki iCloud, które macOS zwalnia sam. Aplikacja to tłumaczy

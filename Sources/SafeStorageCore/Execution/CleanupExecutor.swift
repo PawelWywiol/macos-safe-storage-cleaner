@@ -38,6 +38,16 @@ public struct CleanupReport: Sendable {
     public let undoMap: [String: String]
     public let wasDryRun: Bool
 
+    /// Bytes moved to the Trash. Deliberately separate from `measuredFreedBytes`: the Trash sits
+    /// on the same volume, so trashing 400 MB frees nothing until the user empties it. Reporting
+    /// only the measured delta after a successful cleanup would read as "nothing happened".
+    public var trashedBytes: Int64 {
+        outcomes.reduce(0) { total, outcome in
+            if case .trashed = outcome.result { return total + outcome.expectedBytes }
+            return total
+        }
+    }
+
     public var refusals: [CleanupOutcome] {
         outcomes.filter { if case .refused = $0.result { true } else { false } }
     }

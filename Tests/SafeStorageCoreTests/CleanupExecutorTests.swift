@@ -358,6 +358,40 @@ struct CleanupExecutorTests {
         #expect(report.expectedBytes == 4096)
         #expect(report.measuredFreedBytes >= 0)
     }
+
+    /// Trashing frees nothing — the Trash is on the same volume — so `measuredFreedBytes` is zero
+    /// after a perfectly successful cleanup. Reporting only that number reads as "nothing
+    /// happened", which is why the trashed total is carried separately.
+    @Test("A successful trash reports its size even though nothing was freed yet")
+    func trashedBytesSurviveAZeroMeasuredDelta() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        let cache = try tree.directory("Cache")
+        try tree.file("Cache/a.bin", bytes: 10)
+
+        let report = executor(remover: RecordingRemover()).execute([
+            finding(
+                rule(action: .init(kind: .removeContents, path: cache.path)),
+                paths: [cache.path], bytes: 4096)
+        ])
+
+        #expect(report.trashedBytes == 4096)
+    }
+
+    @Test("A refused rule contributes nothing to the trashed total")
+    func refusedRuleIsNotCountedAsTrashed() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        let cache = try tree.directory("Cache")
+
+        let report = executor(remover: RecordingRemover()).execute([
+            finding(
+                rule(action: .init(kind: .reportOnly, path: cache.path)),
+                paths: [cache.path], bytes: 4096)
+        ])
+
+        #expect(report.trashedBytes == 0)
+    }
 }
 
 @Suite("SystemCommandRunner")

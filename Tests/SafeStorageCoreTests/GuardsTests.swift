@@ -104,4 +104,64 @@ struct ProcessGuardTests {
     func noRequirements() {
         #expect(guardWith(bundles: ["com.google.Chrome"]).blockers(among: []).isEmpty)
     }
+
+    // MARK: - Regression: guards that silently never fire
+
+    /// An `executablePath` matcher matches by prefix. A value like "/biome" that is not
+    /// itself an absolute path to the binary matches nothing, so the rule looks guarded and
+    /// is not. Both shipped daemon guards had this bug.
+    @Test("A non-prefix executablePath value matches nothing — the catalog must reject it")
+    func nonPrefixExecutablePathIsDead() {
+        let bad = ProcessMatcher(kind: .executablePath, value: "/biome", displayName: "Biome")
+        let sut = guardWith(paths: ["/opt/homebrew/bin/biome"])
+        #expect(sut.blockers(among: [bad]).isEmpty, "documents the trap this rule fell into")
+    }
+
+    @Test("executableName matches the binary regardless of where it is installed")
+    func executableNameMatchesAnywhere() {
+        let biome = ProcessMatcher(kind: .executableName, value: "biome", displayName: "Biome")
+        for path in [
+            "/opt/homebrew/bin/biome",
+            "/Users/x/project/node_modules/@biomejs/cli-darwin-arm64/biome",
+        ] {
+            #expect(guardWith(paths: [path]).blockers(among: [biome]) == [biome])
+        }
+    }
+
+    /// Apple ships `biomed` and `BiomeAgent`, unrelated system daemons. A substring match
+    /// would hit them and block the rule forever.
+    @Test("executableName does not match a similarly named system daemon")
+    func executableNameIsExact() {
+        let biome = ProcessMatcher(kind: .executableName, value: "biome", displayName: "Biome")
+        let sut = guardWith(paths: [
+            "/System/Library/PrivateFrameworks/BiomeStreams.framework/Support/biomed",
+            "/usr/libexec/biometrickitd",
+        ])
+        #expect(sut.blockers(among: [biome]).isEmpty)
+    }
+
+    /// A Gradle daemon's executable is `java`, indistinguishable from any other JVM.
+    @Test("commandLine identifies a JVM daemon that the executable path cannot")
+    func commandLineMatchesJVMDaemon() {
+        let gradle = ProcessMatcher(
+            kind: .commandLine, value: "GradleDaemon", displayName: "demon Gradle")
+
+        let running = ProcessGuard(
+            inspector: StubInspector(
+                result: ProcessSnapshot(
+                    executablePaths: ["/opt/homebrew/opt/openjdk@17/bin/java"],
+                    commandLines: [
+                        "/opt/homebrew/opt/openjdk@17/bin/java -cp gradle-launcher.jar "
+                            + "org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.6.1"
+                    ])))
+        #expect(running.blockers(among: [gradle]) == [gradle])
+
+        let unrelatedJava = ProcessGuard(
+            inspector: StubInspector(
+                result: ProcessSnapshot(
+                    executablePaths: ["/Users/x/.vscode/extensions/redhat.java/jre/bin/java"],
+                    commandLines: ["/Users/x/.vscode/extensions/redhat.java/jre/bin/java -jar lsp"])
+            ))
+        #expect(unrelatedJava.blockers(among: [gradle]).isEmpty)
+    }
 }

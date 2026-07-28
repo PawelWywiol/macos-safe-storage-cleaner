@@ -27,6 +27,10 @@ public struct RuleCatalog: Sendable {
         case relativeExecutable(ruleID: String, bin: String)
         case shellExecutable(ruleID: String, bin: String)
         case intersectsDenylist(ruleID: String, path: String, reason: String)
+        /// An `executablePath` matcher whose value is not an absolute path can never match,
+        /// so the guard it looks like it provides does not exist.
+        case unmatchableProcessMatcher(ruleID: String, value: String)
+        case emptyProcessMatcher(ruleID: String)
 
         public var description: String {
             switch self {
@@ -44,6 +48,11 @@ public struct RuleCatalog: Sendable {
                 "rule '\(id)' shells out via '\(bin)'"
             case .intersectsDenylist(let id, let path, let reason):
                 "rule '\(id)' targets protected path '\(path)' (\(reason))"
+            case .unmatchableProcessMatcher(let id, let value):
+                "rule '\(id)' has an executablePath matcher '\(value)' that is not an absolute "
+                    + "path, so it can never match and the guard is dead"
+            case .emptyProcessMatcher(let id):
+                "rule '\(id)' has a process matcher with an empty value"
             }
         }
     }
@@ -91,6 +100,18 @@ public struct RuleCatalog: Sendable {
             }
             if URL(string: rule.source)?.scheme?.hasPrefix("http") != true {
                 defects.append(.missingSource(ruleID: rule.id))
+            }
+
+            for matcher in rule.requiresQuit {
+                if matcher.value.isEmpty {
+                    defects.append(.emptyProcessMatcher(ruleID: rule.id))
+                }
+                // `executablePath` matches by prefix, so a value that is not itself an
+                // absolute path matches nothing — a guard that silently does not exist.
+                if matcher.kind == .executablePath, !matcher.value.hasPrefix("/") {
+                    defects.append(
+                        .unmatchableProcessMatcher(ruleID: rule.id, value: matcher.value))
+                }
             }
 
             switch rule.action.kind {

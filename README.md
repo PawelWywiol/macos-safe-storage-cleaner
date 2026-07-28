@@ -55,11 +55,21 @@ Kosz nigdy nie jest opróżniany automatycznie — to skasowałoby twoje niepowi
 Nie wymaga Xcode — wystarczą Command Line Tools.
 
 ```bash
-swift test                      # 86 testów
+swift test                      # 97 testów
 swift format lint --strict --recursive Sources Tests
+./Scripts/verify-sources.sh     # czy wszystkie 68 cytowań istnieje
 ./Scripts/bundle.sh             # → dist/SafeStorageCleaner.app
 open dist/SafeStorageCleaner.app
 ```
+
+`verify-sources.sh` istnieje, bo testy jednostkowe tego nie wyłapią: potrafią sprawdzić, że reguła
+**ma** źródło `https://`, nie że strona istnieje. Jedna reguła cytowała URL, którego nigdy nie było.
+Skrypt sprawdza osiągalność oraz ostrzega, gdy cytowany adres przekierowuje gdzie indziej —
+trwałe przekierowanie po `curl -L` wygląda jak zdrowe 200 i ukrywa przedawnione cytowanie.
+
+Czy strona **popiera tezę**, musi ocenić człowiek. Reguła trafia do warstwy „bezpieczne" dopiero
+gdy ktoś przeczytał źródło i potwierdził, że mówi ono dokładnie to, co reguła twierdzi — samo 200
+znaczy tylko tyle, że serwer odpowiedział.
 
 Tryb bez UI, przydatny do weryfikacji katalogu i w CI:
 

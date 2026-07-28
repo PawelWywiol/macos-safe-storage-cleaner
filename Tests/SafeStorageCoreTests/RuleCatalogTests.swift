@@ -70,6 +70,45 @@ struct RuleCatalogTests {
         }
     }
 
+    /// Regression: the shipped catalog had two `executablePath` matchers whose values were not
+    /// absolute paths ("/biome", "/GradleDaemon"). Prefix matching meant they could never fire,
+    /// so both daemon guards existed only on paper.
+    @Test("No rule declares a process guard that can never fire")
+    func noDeadProcessGuards() throws {
+        let (catalog, _) = try loadCatalog()
+        for rule in catalog.rules {
+            for matcher in rule.requiresQuit {
+                #expect(!matcher.value.isEmpty, "rule '\(rule.id)' has an empty matcher")
+                if matcher.kind == .executablePath {
+                    let message =
+                        "rule '\(rule.id)': executablePath '\(matcher.value)' is not an "
+                        + "absolute path, so the prefix match can never succeed"
+                    #expect(matcher.value.hasPrefix("/"), Comment(rawValue: message))
+                }
+            }
+        }
+    }
+
+    @Test("A dead process guard is reported as a catalog defect")
+    func deadGuardIsADefect() {
+        let rule = Rule(
+            id: "dead", app: "X", title: "Cache", tier: .safe, detect: "/tmp",
+            action: .init(kind: .removeContents, path: "/tmp/x"),
+            requiresQuit: [.init(kind: .executablePath, value: "/daemon", displayName: "D")],
+            reclaims: "n/a", source: "https://example.com")
+
+        // "/daemon" is absolute, so it is accepted; "daemon" is not.
+        let bad = Rule(
+            id: "dead2", app: "X", title: "Cache", tier: .safe, detect: "/tmp",
+            action: .init(kind: .removeContents, path: "/tmp/x"),
+            requiresQuit: [.init(kind: .executablePath, value: "daemon", displayName: "D")],
+            reclaims: "n/a", source: "https://example.com")
+
+        let denylist = Denylist(entries: [])
+        #expect(RuleCatalog(version: 1, rules: [rule]).defects(against: denylist).isEmpty)
+        #expect(!RuleCatalog(version: 1, rules: [bad]).defects(against: denylist).isEmpty)
+    }
+
     @Test("Protected rules are never deletable")
     func protectedRulesAreReportOnly() throws {
         let (catalog, _) = try loadCatalog()

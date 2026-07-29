@@ -122,28 +122,10 @@ final class AppModel {
 
     // MARK: - Profiles
 
-    /// Findings a profile would act on, filtered the same way the executor will filter them.
-    func findings(for profile: CleanupProfile) -> [Finding] {
-        (result?.allFindings ?? []).filter {
-            profile.ruleIDs.contains($0.id) && $0.isActionable
-        }
-    }
-
-    /// Sweep candidates a profile would act on. The age gate is applied here rather than during
-    /// the sweep because it belongs to the profile: two profiles may look at the same folder
-    /// with different ideas of how recently "in use" means.
-    func candidates(for profile: CleanupProfile) -> [SweepCandidate] {
-        let gate = AgeGate(minimumAgeInDays: profile.minimumProjectAgeInDays)
-        return profile.projectRoots
-            .compactMap { sweeps[$0] }
-            .flatMap(\.candidates)
-            .filter { profile.sweepIDs.contains($0.targetID) }
-            .filter { gate.permits(modifiedAt: $0.measurement.newestModification) }
-    }
-
-    func reclaimableBytes(for profile: CleanupProfile) -> Int64 {
-        findings(for: profile).reduce(0) { $0 + $1.reclaimableBytes }
-            + candidates(for: profile).reduce(0) { $0 + $1.reclaimableBytes }
+    func plan(for profile: CleanupProfile) -> ProfilePlan {
+        ProfilePlanner.plan(
+            for: profile, findings: result?.allFindings ?? [], sweeps: sweeps,
+            catalog: sweepCatalog)
     }
 
     /// Folders in a profile that cannot be used, with the reason, so a profile never fails
@@ -190,7 +172,7 @@ final class AppModel {
         hasFullDiskAccess = FullDiskAccess.isGranted
 
         let scanner = Scanner(catalog: catalog, denylist: denylist, firmlinks: firmlinks)
-        let sweepWork = sweepPlan()
+        let sweepWork = ProfilePlanner.sweepWork(for: profiles)
         let sweeper = ProjectSweeper(
             catalog: sweepCatalog, denylist: denylist, firmlinks: firmlinks)
 
@@ -204,17 +186,6 @@ final class AppModel {
         lastScanDate = Date()
         phase = .idle
         selectDefaults()
-    }
-
-    /// Each folder is swept once, for the union of everything any profile asks of it.
-    private func sweepPlan() -> [String: Set<String>] {
-        var plan: [String: Set<String>] = [:]
-        for profile in profiles where !profile.sweepIDs.isEmpty {
-            for root in profile.projectRoots {
-                plan[root, default: []].formUnion(profile.sweepIDs)
-            }
-        }
-        return plan
     }
 
     private static func runSweeps(
@@ -252,11 +223,8 @@ final class AppModel {
     }
 
     func clean(profile: CleanupProfile) async {
-        let instructions = candidates(for: profile).compactMap { candidate in
-            sweepCatalog.target(id: candidate.targetID)
-                .map { SweepInstruction(target: $0, candidate: candidate) }
-        }
-        await run(findings: findings(for: profile), sweeps: instructions)
+        let plan = plan(for: profile)
+        await run(findings: plan.findings, sweeps: plan.sweeps)
     }
 
     private func run(findings: [Finding], sweeps instructions: [SweepInstruction]) async {

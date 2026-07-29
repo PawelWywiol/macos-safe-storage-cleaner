@@ -1112,7 +1112,7 @@
         "path": "~/.duckdb/extensions"
       },
       "reclaims": "Pobrane rozszerzenia DuckDB. Nie potwierdziłem w dokumentacji, że usunięcie jest bezobjawowe — tylko raport.",
-      "source": "https://duckdb.org/docs/stable/core_extensions/overview"
+      "source": "https://duckdb.org/docs/stable/extensions/installing_extensions"
     },
     {
       "id": "report.autodesk-webdeploy",
@@ -1190,7 +1190,7 @@
         "path": "~/Library/Containers/com.docker.docker/Data"
       },
       "reclaims": "Jeden plik z wszystkimi obrazami, kontenerami i wolumenami. Zmniejsza się wyłącznie przez Docker Desktop → Troubleshoot",
-      "source": "https://docs.docker.com/desktop/troubleshoot-and-support/troubleshoot/"
+      "source": "https://docs.docker.com/desktop/settings-and-maintenance/settings/"
     },
     {
       "id": "report.android-avd",
@@ -1203,7 +1203,7 @@
         "path": "~/.android/avd"
       },
       "reclaims": "Zainstalowane aplikacje testowe, dane i snapshoty. Usuwaj przez avdmanager delete avd",
-      "source": "https://developer.android.com/studio/run/managing-avds"
+      "source": "https://developer.android.com/tools/avdmanager"
     },
     {
       "id": "report.android-sdk",
@@ -1216,7 +1216,7 @@
         "path": "~/Library/Android/sdk"
       },
       "reclaims": "Platformy, build-tools, NDK i obrazy systemowe. Usuwaj przez sdkmanager --uninstall",
-      "source": "https://developer.android.com/studio/intro/studio-config"
+      "source": "https://developer.android.com/tools/sdkmanager"
     },
     {
       "id": "report.safari",

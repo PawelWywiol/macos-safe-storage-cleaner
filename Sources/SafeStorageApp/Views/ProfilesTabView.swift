@@ -32,7 +32,7 @@ struct ProfilesTabView: View {
                         ForEach(model.profiles) { profile in
                             ProfileCard(
                                 profile: profile,
-                                bytes: model.reclaimableBytes(for: profile),
+                                bytes: model.plan(for: profile).reclaimableBytes,
                                 problems: model.rootProblems(for: profile),
                                 isBusy: model.phase != .idle,
                                 clean: { sheet = .confirm(profile) },
@@ -168,27 +168,21 @@ private struct ConfirmCleanupView: View {
     let cancel: () -> Void
 
     var body: some View {
-        let findings = model.findings(for: profile)
-        let candidates = model.candidates(for: profile)
-        let total =
-            findings.reduce(Int64(0)) { $0 + $1.reclaimableBytes }
-            + candidates.reduce(Int64(0)) { $0 + $1.reclaimableBytes }
+        let plan = model.plan(for: profile)
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("„\(profile.name)” — do Kosza trafi do \(Format.bytes(total))")
+            Text("„\(profile.name)” — do Kosza trafi do \(Format.bytes(plan.reclaimableBytes))")
                 .font(.headline)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    ForEach(findings) { finding in
+                    ForEach(plan.findings) { finding in
                         row(finding.rule.title, bytes: finding.reclaimableBytes)
                     }
-                    ForEach(candidates) { candidate in
+                    ForEach(plan.sweeps, id: \.candidate.id) { instruction in
                         row(
-                            "\(candidate.projectName) / "
-                                + (model.sweepCatalog.target(id: candidate.targetID)?.label
-                                    ?? candidate.targetID),
-                            bytes: candidate.reclaimableBytes)
+                            "\(instruction.candidate.projectName) / \(instruction.target.label)",
+                            bytes: instruction.candidate.reclaimableBytes)
                     }
                 }
                 .padding(.vertical, 4)
@@ -210,7 +204,7 @@ private struct ConfirmCleanupView: View {
                 Spacer()
                 Button("Przenieś do Kosza", action: confirm)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(total <= 0)
+                    .disabled(plan.isEmpty)
             }
         }
         .padding(16)

@@ -9,27 +9,37 @@ struct PanelView: View {
             header
             Divider()
 
-            // Tabs rather than one long list: the rule catalog is ~70 rows, and putting it in
-            // front of someone who only wants to press "clean" on a saved profile buries the
+            // Two views rather than one long list: the rule catalog is ~70 rows, and putting it
+            // in front of someone who only wants to press "clean" on a saved profile buries the
             // one control they came for.
-            TabView(selection: $model.tab) {
-                ProfilesTabView(model: model)
-                    .tabItem { Label("Profile", systemImage: "square.stack.3d.up") }
-                    .tag(AppModel.Tab.profiles)
-
-                RulesTabView(model: model)
-                    .tabItem { Label("Reguły", systemImage: "checklist") }
-                    .tag(AppModel.Tab.rules)
+            //
+            // A segmented Picker rather than a TabView: on macOS 26 a TabView hoists its bar
+            // into the window's title bar, which put the tabs *above* this header and silently
+            // ate the height the action button needed.
+            Picker("", selection: $model.tab) {
+                Text("Profile").tag(AppModel.Tab.profiles)
+                Text("Reguły").tag(AppModel.Tab.rules)
             }
-            .padding(.horizontal, 10)
-            .padding(.top, 8)
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+
+            Divider()
+
+            Group {
+                switch model.tab {
+                case .profiles: ProfilesTabView(model: model)
+                case .rules: RulesTabView(model: model)
+                }
+            }
 
             if model.lastReport != nil || model.phase == .cleaning {
                 Divider()
                 footer
             }
         }
-        .frame(width: 500, height: 680)
+        .frame(width: 500)
     }
 
     // MARK: - Header
@@ -121,6 +131,14 @@ struct PanelView: View {
         }
         .padding(16)
     }
+}
+
+/// The scrolling region of each tab is bounded so the panel has a finite natural height that
+/// the window can be sized to. Without an upper bound a 70-rule catalog would ask for a window
+/// taller than the display; without a lower bound the panel would collapse when a tab is empty.
+enum PanelMetrics {
+    static let listMinHeight: CGFloat = 220
+    static let listMaxHeight: CGFloat = 380
 }
 
 /// Shared by both tabs so a group of rows looks the same wherever it appears.

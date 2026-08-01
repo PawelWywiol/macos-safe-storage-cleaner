@@ -43,6 +43,8 @@ struct ProfilesTabView: View {
                     }
                     .padding(.vertical, 10)
                 }
+                .frame(
+                    minHeight: PanelMetrics.listMinHeight, maxHeight: PanelMetrics.listMaxHeight)
             }
 
             Divider()
@@ -89,7 +91,7 @@ struct ProfilesTabView: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 32)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: PanelMetrics.listMinHeight)
     }
 }
 

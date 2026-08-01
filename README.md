@@ -133,12 +133,16 @@ A deletion candidate has to pass all five. Each layer can only refuse.
 No Xcode needed — Command Line Tools are enough.
 
 ```bash
-swift test                      # 128 tests
+swift test                      # 132 tests
 swift format lint --strict --recursive Sources Tests
 ./Scripts/verify-sources.sh     # do all 77 citations resolve
 ./Scripts/bundle.sh             # → dist/SafeStorageCleaner.app
 open dist/SafeStorageCleaner.app
 ```
+
+The icon is drawn in code (`Scripts/make-icon.swift`, CoreGraphics) rather than committed as
+artwork, because a full Xcode — and with it `actool` and Icon Composer — is not available.
+`bundle.sh` regenerates it when missing; run the script directly to change the design.
 
 `verify-sources.sh` exists because unit tests cannot catch this class of error: they can assert a
 rule *has* an `https://` source, not that the page is real. One shipped rule cited a URL that had
@@ -173,7 +177,7 @@ Sources/SafeStorageCore/     all logic, zero UI → testable with swift test
               AgeGate, FullDiskAccess
   Scanning/   DirectoryMeasurer, VolumeStats, Scanner
   Projects/   SweepTarget, ProjectRoot, ProjectSweeper
-  Profiles/   CleanupProfile, ProfileStore
+  Profiles/   CleanupProfile, ProfileStore, ProfilePlanner
   Execution/  ItemRemover, CommandRunner, CleanupExecutor
   Rules/      Rule, RuleCatalog
   Resources/  rules.json, denylist.json, sweeps.json

@@ -12,6 +12,8 @@ import SwiftUI
 @MainActor
 final class StatusItemController {
 
+    private static let preferredHeight: CGFloat = 640
+
     private let model: AppModel
     private let statusItem: NSStatusItem
     private var panel: NSPanel?
@@ -23,6 +25,7 @@ final class StatusItemController {
 
         configureButton()
         observeModel()
+        observeLayout()
     }
 
     private func configureButton() {
@@ -48,6 +51,31 @@ final class StatusItemController {
         refreshTitle()
     }
 
+    /// Keeps the open panel the right height. The two tabs differ in size and the header grows
+    /// by the permission notice, so a panel sized once at open would clip the tab the user
+    /// switched to. The top edge stays anchored under the menu bar; the bottom moves.
+    private func observeLayout() {
+        withObservationTracking {
+            _ = model.tab
+            _ = model.phase
+            _ = model.lastReport
+            _ = model.hasFullDiskAccess
+            _ = model.showsCaveats
+            _ = model.profiles
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self else { return }
+                if let panel = self.panel, panel.isVisible {
+                    let top = panel.frame.maxY
+                    self.resize(panel, on: panel.screen)
+                    panel.setFrameOrigin(
+                        NSPoint(x: panel.frame.minX, y: top - panel.frame.height))
+                }
+                self.observeLayout()
+            }
+        }
+    }
+
     private func refreshTitle() {
         statusItem.button?.title = model.statusTitle.map { " \($0)" } ?? ""
     }
@@ -69,7 +97,7 @@ final class StatusItemController {
         guard let button = statusItem.button, let buttonWindow = button.window else { return }
         let buttonFrame = buttonWindow.convertToScreen(button.convert(button.bounds, to: nil))
 
-        panel.layoutIfNeeded()
+        resize(panel, on: buttonWindow.screen)
         let size = panel.frame.size
         let origin = NSPoint(
             x: min(
@@ -82,9 +110,27 @@ final class StatusItemController {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Sizes the panel to whatever its content currently needs, capped by the display.
+    ///
+    /// Measured explicitly rather than left to `preferredContentSize`: on this macOS the
+    /// window either ignored the propagated size or collapsed to zero. `fittingSize` on the
+    /// hosting controller's view is the one number that proved reliable.
+    private func resize(_ panel: NSPanel, on screen: NSScreen?) {
+        guard let content = panel.contentViewController?.view else { return }
+        content.layoutSubtreeIfNeeded()
+
+        // `fittingSize` is the layout's *minimum*, not its ideal, so using it directly would
+        // pin the panel to its floor and leave the list cramped. Aim for a comfortable height,
+        // never below the minimum (that is what clipped the button) and never past the screen.
+        let minimum = content.fittingSize
+        let available = ((screen ?? NSScreen.main)?.visibleFrame.height ?? 900) - 24
+        let height = min(max(minimum.height, Self.preferredHeight), available)
+        panel.setContentSize(NSSize(width: minimum.width, height: height))
+    }
+
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 680),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 600),
             styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel, .closable],
             backing: .buffered,
             defer: false
@@ -100,9 +146,10 @@ final class StatusItemController {
         panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
         panel.standardWindowButton(.zoomButton)?.isHidden = true
 
-        let hosting = NSHostingView(rootView: PanelView(model: model))
-        hosting.sizingOptions = [.preferredContentSize]
-        panel.contentView = hosting
+        // A hosting *controller* rather than a hosting view: only the controller propagates
+        // SwiftUI's ideal size to the window as `preferredContentSize`, which is what lets the
+        // panel grow and shrink with its content instead of clipping it.
+        panel.contentViewController = NSHostingController(rootView: PanelView(model: model))
         return panel
     }
 

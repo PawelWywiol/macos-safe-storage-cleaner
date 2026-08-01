@@ -25,7 +25,7 @@ struct RulesTabView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: PanelMetrics.listMinHeight)
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -45,6 +45,8 @@ struct RulesTabView: View {
                 }
                 .padding(.vertical, 4)
             }
+            .frame(
+                minHeight: PanelMetrics.listMinHeight, maxHeight: PanelMetrics.listMaxHeight)
         }
     }
 

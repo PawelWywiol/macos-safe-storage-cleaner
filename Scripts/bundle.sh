@@ -31,11 +31,13 @@ if [ -d "${BUILD_DIR}/SafeStorageCleaner_SafeStorageCore.bundle" ]; then
     cp -R "${BUILD_DIR}/SafeStorageCleaner_SafeStorageCore.bundle" "${BUNDLE}/Contents/Resources/"
 fi
 
-if [ -f "Resources/AppIcon.icns" ]; then
-    cp Resources/AppIcon.icns "${BUNDLE}/Contents/Resources/"
-    /usr/libexec/PlistBuddy -c "Add :CFBundleIconFile string AppIcon" \
-        "${BUNDLE}/Contents/Info.plist" 2>/dev/null || true
+# Info.plist declares CFBundleIconFile unconditionally, so a missing icon would ship an app
+# whose icon silently falls back to the generic one. Regenerate rather than tolerate that.
+if [ ! -f "Resources/AppIcon.icns" ]; then
+    echo "==> Generating icon"
+    swift Scripts/make-icon.swift
 fi
+cp Resources/AppIcon.icns "${BUNDLE}/Contents/Resources/"
 
 echo "==> Signing (ad-hoc)"
 # Ad-hoc signing is enough to run locally and to be granted Full Disk Access.

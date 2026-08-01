@@ -86,6 +86,17 @@ public struct ProcessGuard: Sendable {
         let snapshot = inspector.snapshot()
         return matchers.filter(snapshot.isRunning)
     }
+
+    /// The mirror image: which required processes are **not** running.
+    ///
+    /// Some rules delegate to a tool's own daemon — `docker system prune` talks to the Docker
+    /// engine, it does not delete files. With the daemon down the command cannot work, so the
+    /// row must say "start Docker" instead of offering gigabytes it has no way to reclaim.
+    public func missing(among matchers: [ProcessMatcher]) -> [ProcessMatcher] {
+        guard !matchers.isEmpty else { return [] }
+        let snapshot = inspector.snapshot()
+        return matchers.filter { !snapshot.isRunning($0) }
+    }
 }
 
 /// Reads the live process table without spawning anything.

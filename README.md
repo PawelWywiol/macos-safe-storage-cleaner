@@ -28,8 +28,19 @@ The **Reguły** tab is the whole catalog, grouped by application, with a checkbo
 row to expand it: what you lose, the paths involved, and a link to the source that documents the
 directory as regenerable.
 
-Rows that cannot be acted on right now say why — an app that must be quit first, or a cache that
-was written minutes ago.
+Rows that cannot be acted on right now say why — an app that must be quit first, a cache that was
+written minutes ago, or a daemon that has to be **started**. That last one is `requiresRunning`,
+the mirror image of `requiresQuit`: `docker system prune` asks the Docker engine to clean up, it
+does not delete files, so with Docker Desktop closed the row reads *Uruchom Docker Desktop*
+instead of offering gigabytes it has no way to reclaim.
+
+Process presence turned out not to be enough on its own. Docker Desktop can be open, its backend
+process alive and its socket accepting connections while every API route answers `500` because the
+engine inside the VM has not come up — the app said the rule was ready and the cleanup failed
+anyway. So a rule may also declare `requiresReady`: a read-only command whose exit status is the
+answer. For Docker that is `docker version --format '{{.Server.Version}}'`, run with a five-second
+timeout. Both checks run again immediately before acting, in case the daemon went away after the
+scan.
 
 ### 4. Add your own project folders
 
@@ -169,7 +180,7 @@ A deletion candidate has to pass all five. Each layer can only refuse.
 No Xcode needed — Command Line Tools are enough.
 
 ```bash
-swift test                      # 141 tests
+swift test                      # 153 tests
 swift format lint --strict --recursive Sources Tests
 ./Scripts/verify-sources.sh     # do all 77 citations resolve
 ./Scripts/bundle.sh             # → dist/SafeStorageCleaner.app

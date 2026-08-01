@@ -52,6 +52,26 @@ public struct RuleAction: Sendable, Codable, Equatable {
     }
 }
 
+/// A read-only command that answers "can this rule's tool actually do the work right now".
+///
+/// Process presence is not enough for anything that talks to a daemon. Docker Desktop can be
+/// open, `com.docker.backend` alive and the socket accepting connections while every API route
+/// answers 500 because the engine inside the VM has not come up. Only asking the tool tells the
+/// truth, so the catalog states the question and the answer is the exit status.
+public struct ReadinessProbe: Sendable, Codable, Equatable {
+    /// Defaults to the action's own `bins` — the probe almost always runs the same executable.
+    public let bins: [String]?
+    public let args: [String]
+    /// Shown on the row when the probe fails. Written for someone who has not read a stack trace.
+    public let unavailable: String
+
+    public init(bins: [String]? = nil, args: [String], unavailable: String) {
+        self.bins = bins
+        self.args = args
+        self.unavailable = unavailable
+    }
+}
+
 /// One reclaimable thing, on one tool, with a citation.
 public struct Rule: Sendable, Codable, Equatable, Identifiable {
     public let id: String
@@ -65,6 +85,13 @@ public struct Rule: Sendable, Codable, Equatable, Identifiable {
     public let detect: String
     public let action: RuleAction
     public let requiresQuit: [ProcessMatcher]
+    /// Processes that must be running for this rule to work at all. The inverse of
+    /// `requiresQuit`: a rule that asks a daemon to clean up after itself is useless while the
+    /// daemon is down, and offering it anyway produces a failure the user cannot act on.
+    public let requiresRunning: [ProcessMatcher]
+    /// Asked only after `requiresRunning` passes: the cheap process check short-circuits the
+    /// one that costs a process spawn.
+    public let requiresReady: ReadinessProbe?
     public let minimumAgeInDays: Int?
     /// One sentence on what is lost and what it costs to get back.
     public let reclaims: String
@@ -73,8 +100,9 @@ public struct Rule: Sendable, Codable, Equatable, Identifiable {
 
     public init(
         id: String, app: String, title: String, tier: Tier, detect: String, action: RuleAction,
-        requiresQuit: [ProcessMatcher] = [], minimumAgeInDays: Int? = nil,
-        reclaims: String, source: String
+        requiresQuit: [ProcessMatcher] = [], requiresRunning: [ProcessMatcher] = [],
+        requiresReady: ReadinessProbe? = nil,
+        minimumAgeInDays: Int? = nil, reclaims: String, source: String
     ) {
         self.id = id
         self.app = app
@@ -83,13 +111,16 @@ public struct Rule: Sendable, Codable, Equatable, Identifiable {
         self.detect = detect
         self.action = action
         self.requiresQuit = requiresQuit
+        self.requiresRunning = requiresRunning
+        self.requiresReady = requiresReady
         self.minimumAgeInDays = minimumAgeInDays
         self.reclaims = reclaims
         self.source = source
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, app, title, tier, detect, action, requiresQuit, minimumAgeInDays, reclaims, source
+        case id, app, title, tier, detect, action, requiresQuit, requiresRunning, requiresReady
+        case minimumAgeInDays, reclaims, source
     }
 
     /// Hand-written so `requiresQuit` and `minimumAgeInDays` may be omitted in JSON.
@@ -105,6 +136,9 @@ public struct Rule: Sendable, Codable, Equatable, Identifiable {
         action = try container.decode(RuleAction.self, forKey: .action)
         requiresQuit =
             try container.decodeIfPresent([ProcessMatcher].self, forKey: .requiresQuit) ?? []
+        requiresRunning =
+            try container.decodeIfPresent([ProcessMatcher].self, forKey: .requiresRunning) ?? []
+        requiresReady = try container.decodeIfPresent(ReadinessProbe.self, forKey: .requiresReady)
         minimumAgeInDays = try container.decodeIfPresent(Int.self, forKey: .minimumAgeInDays)
         reclaims = try container.decode(String.self, forKey: .reclaims)
         source = try container.decode(String.self, forKey: .source)
@@ -118,4 +152,18 @@ public struct Rule: Sendable, Codable, Equatable, Identifiable {
     }
 
     public var isReportOnly: Bool { action.kind == .reportOnly || tier == .protected }
+
+    /// The probe resolved against this machine, or nil when the rule has none or the executable
+    /// is absent. A missing executable is not a failed probe: the rule simply cannot run, which
+    /// `resolvedExecutable` already reports.
+    public var resolvedProbe: (executable: String, args: [String], unavailable: String)? {
+        guard let probe = requiresReady else { return nil }
+        let candidates = probe.bins ?? action.bins ?? []
+        guard
+            let executable = candidates.lazy
+                .map(FilePath.lexical)
+                .first(where: { FileManager.default.isExecutableFile(atPath: $0) })
+        else { return nil }
+        return (executable, probe.args, probe.unavailable)
+    }
 }

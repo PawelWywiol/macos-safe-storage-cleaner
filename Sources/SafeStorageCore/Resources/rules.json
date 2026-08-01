@@ -999,6 +999,21 @@
           "--force"
         ]
       },
+      "requiresRunning": [
+        {
+          "kind": "bundleIdentifier",
+          "value": "com.docker.docker",
+          "displayName": "Docker Desktop"
+        }
+      ],
+      "requiresReady": {
+        "args": [
+          "version",
+          "--format",
+          "{{.Server.Version}}"
+        ],
+        "unavailable": "Silnik Dockera nie odpowiada — sprawdź Docker Desktop"
+      },
       "reclaims": "Wolumeny są celowo pominięte — bez --volumes Docker nie tknie baz danych. Uwaga: plik Docker.raw nie zmniejszy się sam, miejsce wraca dopiero do puli VM",
       "source": "https://docs.docker.com/reference/cli/docker/system/prune/"
     },
@@ -1020,6 +1035,21 @@
           "prune",
           "--force"
         ]
+      },
+      "requiresRunning": [
+        {
+          "kind": "bundleIdentifier",
+          "value": "com.docker.docker",
+          "displayName": "Docker Desktop"
+        }
+      ],
+      "requiresReady": {
+        "args": [
+          "version",
+          "--format",
+          "{{.Server.Version}}"
+        ],
+        "unavailable": "Silnik Dockera nie odpowiada — sprawdź Docker Desktop"
       },
       "reclaims": "Następny docker build bez przyspieszenia z cache",
       "source": "https://docs.docker.com/reference/cli/docker/buildx/prune/"

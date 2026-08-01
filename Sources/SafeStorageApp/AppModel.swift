@@ -135,13 +135,29 @@ final class AppModel {
             catalog: sweepCatalog)
     }
 
-    /// Folders in a profile that cannot be used, with the reason, so a profile never fails
-    /// silently after the user moves or renames a directory.
-    func rootProblems(for profile: CleanupProfile) -> [(root: String, reason: String)] {
-        profile.projectRoots.compactMap { root in
+    /// Everything standing between a profile and a working cleanup, in the user's words.
+    ///
+    /// Without this a profile whose rules are all blocked just reads "nic do usunięcia", which
+    /// is true and useless: the user cannot tell a profile that has nothing left to clean from
+    /// one waiting on a daemon they only have to start.
+    func problems(for profile: CleanupProfile) -> [String] {
+        let folders = profile.projectRoots.compactMap { root -> String? in
             guard let rejection = sweeps[root]?.rejection else { return nil }
-            return (root, "\(rejection)")
+            return "\(Self.abbreviate(root)): \(rejection)"
         }
+        let blocked =
+            (result?.allFindings ?? [])
+            .filter {
+                profile.ruleIDs.contains($0.id) && !$0.isActionable && $0.reclaimableBytes > 0
+            }
+            .compactMap(\.blockedReason)
+        // Two Docker rules blocked by the same stopped daemon are one problem, not two.
+        return folders + Set(blocked).sorted()
+    }
+
+    static func abbreviate(_ path: String) -> String {
+        let home = NSHomeDirectory()
+        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
     }
 
     func upsert(_ profile: CleanupProfile) {

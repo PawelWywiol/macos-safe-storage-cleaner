@@ -33,7 +33,7 @@ struct ProfilesTabView: View {
                             ProfileCard(
                                 profile: profile,
                                 bytes: model.plan(for: profile).reclaimableBytes,
-                                problems: model.rootProblems(for: profile),
+                                problems: model.problems(for: profile),
                                 isBusy: model.phase != .idle,
                                 clean: { sheet = .confirm(profile) },
                                 edit: { sheet = .editor(profile) },
@@ -98,7 +98,7 @@ struct ProfilesTabView: View {
 private struct ProfileCard: View {
     let profile: CleanupProfile
     let bytes: Int64
-    let problems: [(root: String, reason: String)]
+    let problems: [String]
     let isBusy: Bool
     let clean: () -> Void
     let edit: () -> Void
@@ -112,14 +112,11 @@ private struct ProfileCard: View {
                 Text(summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                ForEach(problems, id: \.root) { problem in
-                    Label(
-                        "\(abbreviate(problem.root)): \(problem.reason)",
-                        systemImage: "exclamationmark.triangle"
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .lineLimit(2)
+                ForEach(problems, id: \.self) { problem in
+                    Label(problem, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .lineLimit(2)
                 }
             }
 
@@ -157,10 +154,6 @@ private struct ProfileCard: View {
             ? "Pusty — kliknij dwukrotnie, żeby edytować" : parts.joined(separator: " · ")
     }
 
-    private func abbreviate(_ path: String) -> String {
-        let home = NSHomeDirectory()
-        return path.hasPrefix(home) ? "~" + path.dropFirst(home.count) : path
-    }
 }
 
 /// Nothing is trashed until the exact list has been shown. For catalog rules the paths are

@@ -208,6 +208,24 @@ public struct CleanupExecutor: Sendable {
             return outcome(
                 .refused(reason: "Działa: \(blockers.map(\.displayName).joined(separator: ", "))"))
         }
+        // The user may have quit the daemon between the scan and pressing the button, and a
+        // refusal that names it beats a command failing with a socket error.
+        let missing = processGuard.missing(among: rule.requiresRunning)
+        guard missing.isEmpty else {
+            return outcome(
+                .refused(
+                    reason: "Nie działa: \(missing.map(\.displayName).joined(separator: ", "))"))
+        }
+        // Being open is not being ready. Asking the tool is the only check that cannot be fooled
+        // by a daemon whose socket answers while the engine behind it does not.
+        if let probe = rule.resolvedProbe, !dryRun {
+            let answer = try? commandRunner.run(
+                executable: probe.executable, arguments: probe.args,
+                timeout: Scanner.probeTimeout)
+            guard answer?.succeeded == true else {
+                return outcome(.refused(reason: probe.unavailable))
+            }
+        }
 
         switch rule.action.kind {
         case .reportOnly:

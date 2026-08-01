@@ -9,8 +9,33 @@ public struct Finding: Sendable, Identifiable {
     /// Processes that must be quit before this rule may run. Non-empty means the row is
     /// disabled, not merely warned about.
     public let blockers: [ProcessMatcher]
+    /// Processes the rule needs and that are not running. Also disables the row: a rule that
+    /// delegates to a stopped daemon cannot reclaim anything.
+    public let missing: [ProcessMatcher]
+    /// Set when the rule's readiness probe answered "not ready", carrying the rule's own wording.
+    public let unavailable: String?
     /// False when everything in scope is younger than the age gate.
     public let passesAgeGate: Bool
+
+    /// Spelled out rather than left to the memberwise initializer so the two process lists can
+    /// default to empty — almost no rule uses either.
+    public init(
+        rule: Rule,
+        paths: [String],
+        measurement: DirectoryMeasurer.Measurement,
+        blockers: [ProcessMatcher] = [],
+        missing: [ProcessMatcher] = [],
+        unavailable: String? = nil,
+        passesAgeGate: Bool
+    ) {
+        self.rule = rule
+        self.paths = paths
+        self.measurement = measurement
+        self.blockers = blockers
+        self.missing = missing
+        self.unavailable = unavailable
+        self.passesAgeGate = passesAgeGate
+    }
 
     public var id: String { rule.id }
 
@@ -20,7 +45,8 @@ public struct Finding: Sendable, Identifiable {
 
     /// Whether the user may act on this finding right now.
     public var isActionable: Bool {
-        !rule.isReportOnly && blockers.isEmpty && passesAgeGate && reclaimableBytes > 0
+        !rule.isReportOnly && blockers.isEmpty && missing.isEmpty && unavailable == nil
+            && passesAgeGate && reclaimableBytes > 0
     }
 
     /// Why the finding cannot be acted on, in one phrase, or nil when it can.
@@ -31,6 +57,12 @@ public struct Finding: Sendable, Identifiable {
                 ? "Zamknij \(first.displayName)"
                 : "Zamknij: \(blockers.map(\.displayName).joined(separator: ", "))"
         }
+        if let first = missing.first {
+            return missing.count == 1
+                ? "Uruchom \(first.displayName)"
+                : "Uruchom: \(missing.map(\.displayName).joined(separator: ", "))"
+        }
+        if let unavailable { return unavailable }
         if !passesAgeGate {
             // Must match the gate that actually ran. Most rules use the short quiet period, and
             // reporting those as "in recent days" tells the user to wait days for a 10-minute wait.
@@ -82,6 +114,10 @@ public struct Scanner: Sendable {
     private let firmlinks: FirmlinkBoundaries
     private let processGuard: ProcessGuard
     private let ageGate: AgeGate
+    private let commandRunner: CommandExecuting
+    /// Short on purpose. A readiness probe that has to wait is already an answer, and a hung
+    /// daemon must not turn a background scan into a stalled one.
+    static let probeTimeout: TimeInterval = 5
     private let measurer = DirectoryMeasurer()
 
     /// Scanning is I/O bound, so a handful of parallel walks saturates the disk without
@@ -95,13 +131,15 @@ public struct Scanner: Sendable {
         denylist: Denylist,
         firmlinks: FirmlinkBoundaries = .system(),
         processGuard: ProcessGuard = ProcessGuard(inspector: SystemProcessInspector()),
-        ageGate: AgeGate = AgeGate()
+        ageGate: AgeGate = AgeGate(),
+        commandRunner: CommandExecuting = SystemCommandRunner()
     ) {
         self.catalog = catalog
         self.denylist = denylist
         self.firmlinks = firmlinks
         self.processGuard = processGuard
         self.ageGate = ageGate
+        self.commandRunner = commandRunner
     }
 
     public func scan(now: Date = Date()) async -> ScanResult {
@@ -166,14 +204,26 @@ public struct Scanner: Sendable {
         }
 
         let minimumAge = rule.minimumAgeInDays.map(AgeGate.init(minimumAgeInDays:)) ?? ageGate
+        let missing = processGuard.missing(among: rule.requiresRunning)
         return Finding(
             rule: rule,
             paths: paths,
             measurement: total,
             blockers: processGuard.blockers(among: rule.requiresQuit),
+            missing: missing,
+            unavailable: missing.isEmpty ? readiness(of: rule) : nil,
             passesAgeGate: total.isEmpty
                 || minimumAge.permits(modifiedAt: total.newestModification, now: now)
         )
+    }
+
+    /// Asks the tool whether it can work. A probe that cannot even be launched counts as not
+    /// ready — the alternative is offering a cleanup that is certain to fail.
+    private func readiness(of rule: Rule) -> String? {
+        guard let probe = rule.resolvedProbe else { return nil }
+        let result = try? commandRunner.run(
+            executable: probe.executable, arguments: probe.args, timeout: Self.probeTimeout)
+        return result?.succeeded == true ? nil : probe.unavailable
     }
 
     private static func merge(

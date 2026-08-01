@@ -111,21 +111,37 @@ struct CleanupReportView: View {
     let report: CleanupReport
     let undo: () -> Void
     let dismiss: () -> Void
+    let showLog: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Honest about the two-step nature of the Trash: nothing is freed until it is
-            // emptied, and the app never empties it — that would delete unrelated files.
-            Text("Przeniesiono do Kosza: \(Format.bytes(report.expectedBytes))")
+            // `trashedBytes`, not the estimate: when every rule failed, the estimate would
+            // announce gigabytes that never moved. Honest about the two-step nature of the
+            // Trash too — nothing is freed until it is emptied, and the app never empties it.
+            Text("Przeniesiono do Kosza: \(Format.bytes(report.trashedBytes))")
                 .font(.callout.weight(.medium))
-            Text("Miejsce zwolni się po opróżnieniu Kosza.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if report.trashedBytes > 0 {
+                Text("Miejsce zwolni się po opróżnieniu Kosza.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
-            if !report.failures.isEmpty {
-                Text("Nie udało się: \(report.failures.count)")
+            // The first reason inline, the rest in the log. A count on its own tells the user
+            // that something went wrong and nothing about what to do next.
+            ForEach(Array(report.failures.prefix(2).enumerated()), id: \.offset) { _, outcome in
+                Text("✗ \(outcome.ruleTitle): \(reason(of: outcome))")
                     .font(.caption)
                     .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if report.failures.count > 2 {
+                Text(
+                    "…oraz "
+                        + Format.count(
+                            report.failures.count - 2, "inny błąd", "inne błędy", "innych błędów")
+                )
+                .font(.caption)
+                .foregroundStyle(.orange)
             }
             if !report.refusals.isEmpty {
                 Text("Pominięto przez zabezpieczenia: \(report.refusals.count)")
@@ -134,12 +150,18 @@ struct CleanupReportView: View {
             }
 
             HStack(spacing: 12) {
-                Button("Otwórz Kosz") {
-                    NSWorkspace.shared.open(
-                        URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".Trash"))
+                if report.trashedBytes > 0 {
+                    Button("Otwórz Kosz") {
+                        NSWorkspace.shared.open(
+                            URL(fileURLWithPath: NSHomeDirectory())
+                                .appendingPathComponent(".Trash"))
+                    }
                 }
                 if !report.undoMap.isEmpty {
                     Button("Cofnij", action: undo)
+                }
+                if !report.failures.isEmpty || !report.refusals.isEmpty {
+                    Button("Dziennik", action: showLog)
                 }
                 Spacer()
                 Button("OK", action: dismiss)
@@ -150,5 +172,10 @@ struct CleanupReportView: View {
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.quaternary, in: .rect(cornerRadius: 8))
+    }
+
+    private func reason(of outcome: CleanupOutcome) -> String {
+        if case .failed(let reason) = outcome.result { return reason }
+        return ""
     }
 }

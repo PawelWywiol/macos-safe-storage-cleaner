@@ -84,6 +84,42 @@ attributes, no `ptbN` record in the Trash's `.DS_Store`). Apparently only Finder
 only when Finder is the one moving the file. You can still drag items out of the Trash by hand;
 what you lose is the automatic return to the original location.
 
+### 6. The log
+
+The **Dziennik** tab records what the app did and why anything failed: every scan, every cleanup
+with the exact command or path it acted on, and the reason behind each failure and each refusal.
+Written before acting, so the record survives a crash mid-run.
+
+It exists because the panel is transient — it closes as soon as focus moves — and a report footer
+that says "Nie udało się: 2" is unreadable twice. A cleanup whose rule shells out to `docker` and
+finds the daemon stopped now logs the whole thing:
+
+```
+✗ Cache budowania obrazów: kod 1: ERROR: Cannot connect to the Docker daemon
+  at unix:///Users/you/.docker/run/docker.sock. Is the docker daemon running?
+```
+
+It lives in `~/Library/Application Support/SafeStorageCleaner/activity.log`, keeps the last 500
+lines, and the tab has **Kopiuj** and **Wyczyść dziennik**. Nothing leaves the machine.
+
+### 7. Start at login
+
+The **Ustawienia** tab has one switch: start the app at login. It goes through
+`SMAppService.mainApp`, so the entry appears in System Settings → General → Login Items and the
+user can revoke it there — the switch reads the system's answer back rather than trusting what it
+last wrote.
+
+macOS records the login item against the bundle's **path at the moment you flip the switch**.
+Inside `dist/` that path is deleted by the next `bundle.sh` run and the login item dies silently,
+so install the app first and the tab warns while it is anywhere else:
+
+```bash
+cp -R dist/SafeStorageCleaner.app /Applications/
+```
+
+Moving an ad-hoc signed app may invalidate its Full Disk Access grant; if the totals suddenly drop,
+re-add it in System Settings.
+
 ## How it works
 
 The app does not search your disk. It carries a **closed catalog of rules** (`rules.json`), each
@@ -133,7 +169,7 @@ A deletion candidate has to pass all five. Each layer can only refuse.
 No Xcode needed — Command Line Tools are enough.
 
 ```bash
-swift test                      # 132 tests
+swift test                      # 141 tests
 swift format lint --strict --recursive Sources Tests
 ./Scripts/verify-sources.sh     # do all 77 citations resolve
 ./Scripts/bundle.sh             # → dist/SafeStorageCleaner.app
@@ -178,10 +214,12 @@ Sources/SafeStorageCore/     all logic, zero UI → testable with swift test
   Scanning/   DirectoryMeasurer, VolumeStats, Scanner
   Projects/   SweepTarget, ProjectRoot, ProjectSweeper
   Profiles/   CleanupProfile, ProfileStore, ProfilePlanner
+  Logging/    ActivityLog
+  Formatting/ Format
   Execution/  ItemRemover, CommandRunner, CleanupExecutor
   Rules/      Rule, RuleCatalog
   Resources/  rules.json, denylist.json, sweeps.json
-Sources/SafeStorageApp/      NSStatusItem + NSPanel + SwiftUI views
+Sources/SafeStorageApp/      NSStatusItem + NSPanel + SwiftUI views, LaunchAtLogin
 ```
 
 The `Core`/`App` split is a requirement, not an aesthetic: the safety logic has to be testable

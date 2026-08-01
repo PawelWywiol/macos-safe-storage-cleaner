@@ -145,10 +145,13 @@ private struct ProfileCard: View {
 
     private var summary: String {
         var parts: [String] = []
-        if !profile.ruleIDs.isEmpty { parts.append("\(profile.ruleIDs.count) reguł") }
+        if !profile.ruleIDs.isEmpty {
+            parts.append(Format.count(profile.ruleIDs.count, "reguła", "reguły", "reguł"))
+        }
         if !profile.projectRoots.isEmpty && !profile.sweepIDs.isEmpty {
             parts.append(
-                "\(profile.projectRoots.count) folderów × \(profile.sweepIDs.count) rodzajów")
+                Format.count(profile.projectRoots.count, "folder", "foldery", "folderów") + " × "
+                    + Format.count(profile.sweepIDs.count, "rodzaj", "rodzaje", "rodzajów"))
         }
         return parts.isEmpty
             ? "Pusty — kliknij dwukrotnie, żeby edytować" : parts.joined(separator: " · ")

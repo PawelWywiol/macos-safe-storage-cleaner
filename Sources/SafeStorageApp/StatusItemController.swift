@@ -62,6 +62,9 @@ final class StatusItemController {
             _ = model.hasFullDiskAccess
             _ = model.showsCaveats
             _ = model.profiles
+            _ = model.launchAtLogin
+            _ = model.launchAtLoginError
+            _ = model.log.entries
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }

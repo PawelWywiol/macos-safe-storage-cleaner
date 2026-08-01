@@ -21,6 +21,8 @@ final class AppModel {
     enum Tab: Hashable {
         case profiles
         case rules
+        case log
+        case settings
     }
 
     private(set) var phase: Phase = .idle
@@ -32,6 +34,10 @@ final class AppModel {
     /// Re-checked on every scan: the user may grant the permission while the app is running,
     /// and macOS gives no notification when they do.
     private(set) var hasFullDiskAccess = FullDiskAccess.isGranted
+    /// Read back from the system rather than stored: the user can revoke the login item in
+    /// System Settings without the app hearing about it.
+    private(set) var launchAtLogin = LaunchAtLogin.status
+    private(set) var launchAtLoginError: String?
 
     var tab: Tab = .profiles
     /// Rule identifiers ticked in the rules tab, for a one-off cleanup.
@@ -44,6 +50,7 @@ final class AppModel {
     var pendingProfile: CleanupProfile?
 
     let sweepCatalog: SweepCatalog
+    let log = ActivityLog()
 
     private let catalog: RuleCatalog
     private let denylist: Denylist
@@ -157,6 +164,7 @@ final class AppModel {
             try profileStore.save(profiles)
         } catch {
             phase = .failed("Nie udało się zapisać profili: \(error.localizedDescription)")
+            log.error("Nie udało się zapisać profili: \(error.localizedDescription)")
         }
     }
 
@@ -164,6 +172,30 @@ final class AppModel {
 
     func openFullDiskAccessSettings() {
         NSWorkspace.shared.open(FullDiskAccess.settingsURL)
+    }
+
+    // MARK: - Settings
+
+    func refreshLaunchAtLogin() {
+        launchAtLogin = LaunchAtLogin.status
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAtLogin.setEnabled(enabled)
+            launchAtLoginError = nil
+            log.info("Autostart \(enabled ? "włączony" : "wyłączony") — \(LaunchAtLogin.location)")
+        } catch {
+            launchAtLoginError = error.localizedDescription
+            log.error("Autostart — nie udało się zmienić: \(error.localizedDescription)")
+        }
+        // The system is the source of truth even when the call succeeded: it may have parked
+        // the request on the user's approval instead of enabling it.
+        refreshLaunchAtLogin()
+    }
+
+    func openLoginItemsSettings() {
+        LaunchAtLogin.openSettings()
     }
 
     func scan() async {
@@ -186,6 +218,17 @@ final class AppModel {
         lastScanDate = Date()
         phase = .idle
         selectDefaults()
+
+        log.info(
+            "Skan zakończony: \(Format.count(groups.count, "aplikacja", "aplikacje", "aplikacji")), "
+                + "do odzyskania "
+                + "\(Format.bytes(result?.safeReclaimableBytes ?? 0))"
+                + (hasFullDiskAccess ? "" : " (bez pełnego dostępu do dysku — wynik zaniżony)"))
+        for (root, problem) in sweeps.compactMap({ key, value in
+            value.rejection.map { (key, "\($0)") }
+        }) {
+            log.warning("Folder projektu pominięty — \(root): \(problem)")
+        }
     }
 
     private static func runSweeps(
@@ -219,24 +262,88 @@ final class AppModel {
     }
 
     func clean() async {
-        await run(findings: selectedFindings, sweeps: [])
+        await run(findings: selectedFindings, sweeps: [], label: "zaznaczone reguły")
     }
 
     func clean(profile: CleanupProfile) async {
         let plan = plan(for: profile)
-        await run(findings: plan.findings, sweeps: plan.sweeps)
+        await run(findings: plan.findings, sweeps: plan.sweeps, label: "profil „\(profile.name)”")
     }
 
-    private func run(findings: [Finding], sweeps instructions: [SweepInstruction]) async {
+    private func run(
+        findings: [Finding], sweeps instructions: [SweepInstruction], label: String
+    ) async {
         guard !findings.isEmpty || !instructions.isEmpty, phase == .idle else { return }
         phase = .cleaning
 
+        let expected =
+            findings.reduce(0) { $0 + $1.reclaimableBytes }
+            + instructions.reduce(0) { $0 + $1.candidate.reclaimableBytes }
+        log.info(
+            "Czyszczenie — \(label): "
+                + Format.count(
+                    findings.count + instructions.count, "pozycja", "pozycje", "pozycji") + ", "
+                + "do \(Format.bytes(expected))")
+        // Logged before acting, and from the rule rather than from the outcome, so the record
+        // says what was attempted even if the process dies mid-run.
+        for finding in findings {
+            log.info("  → \(finding.rule.title): \(Self.method(for: finding))")
+        }
+        for instruction in instructions {
+            log.info(
+                "  → \(instruction.candidate.projectName) / \(instruction.target.label): "
+                    + "do Kosza \(instruction.candidate.path)")
+        }
+
         let executor = CleanupExecutor(denylist: denylist, firmlinks: firmlinks)
         let report = executor.execute(findings, sweeps: instructions)
+        record(report)
 
         lastReport = report
         phase = .idle
         await scan()
+    }
+
+    /// How a rule will act, spelled out. A command rule that fails is unreadable without the
+    /// command line that produced the failure.
+    private static func method(for finding: Finding) -> String {
+        switch finding.rule.action.kind {
+        case .command:
+            let executable = finding.rule.action.resolvedExecutable ?? "(nie znaleziono programu)"
+            return ([executable] + (finding.rule.action.args ?? [])).joined(separator: " ")
+        case .removeDirectory:
+            return "do Kosza: \(finding.paths.joined(separator: ", "))"
+        case .removeContents:
+            return "do Kosza zawartość: \(finding.paths.joined(separator: ", "))"
+        case .reportOnly:
+            return "tylko informacyjna"
+        }
+    }
+
+    private func record(_ report: CleanupReport) {
+        for outcome in report.outcomes {
+            switch outcome.result {
+            case .trashed(let moved):
+                log.info(
+                    "  ✓ \(outcome.ruleTitle): do Kosza "
+                        + Format.count(moved.count, "pozycja", "pozycje", "pozycji") + " "
+                        + "(\(Format.bytes(outcome.expectedBytes)))")
+            case .commandSucceeded(let output):
+                let tail = output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(200)
+                log.info(
+                    "  ✓ \(outcome.ruleTitle): polecenie zakończone"
+                        + (tail.isEmpty ? "" : " — \(tail)"))
+            case .refused(let reason):
+                log.warning("  ⤫ \(outcome.ruleTitle): pominięto — \(reason)")
+            case .failed(let reason):
+                log.error("  ✗ \(outcome.ruleTitle): \(reason)")
+            case .wouldHaveActed(let description):
+                log.info("  · \(outcome.ruleTitle): próba na sucho — \(description)")
+            }
+        }
+        log.info(
+            "Zakończono: do Kosza \(Format.bytes(report.trashedBytes)), "
+                + "błędów \(report.failures.count), pominiętych \(report.refusals.count)")
     }
 
     func undoLastCleanup() {
@@ -244,8 +351,17 @@ final class AppModel {
         let executor = CleanupExecutor(denylist: denylist, firmlinks: firmlinks)
         let failures = executor.undo(report.undoMap)
         lastReport = nil
-        if !failures.isEmpty {
+        if failures.isEmpty {
+            log.info(
+                "Cofnięto: przywrócono "
+                    + Format.count(report.undoMap.count, "pozycję", "pozycje", "pozycji")
+                    + " z Kosza")
+        } else {
+            // Genitive after a negation is "pozycji" for every count, so no plural rule here.
             phase = .failed("Nie udało się przywrócić \(failures.count) pozycji")
+            for (path, reason) in failures {
+                log.error("Nie przywrócono \(path): \(reason)")
+            }
         }
         Task { await scan() }
     }
@@ -268,14 +384,5 @@ final class AppModel {
         catalog.rules.filter { !$0.isReportOnly }.sorted {
             ($0.app, $0.title) < ($1.app, $1.title)
         }
-    }
-}
-
-enum Format {
-    static func bytes(_ value: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowsNonnumericFormatting = false
-        return formatter.string(fromByteCount: value)
     }
 }

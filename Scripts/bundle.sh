@@ -49,6 +49,8 @@ codesign --force --sign - \
 codesign --verify --strict --verbose=1 "$BUNDLE"
 
 echo "==> Done: ${BUNDLE}"
-echo "    Run:  open ${BUNDLE}"
+echo "    Run:      open ${BUNDLE}"
+# Start-at-login records the bundle's path, and this one is deleted by the next build.
+echo "    Install:  cp -R ${BUNDLE} /Applications/   (required for start-at-login)"
 echo "    Full Disk Access must be granted manually the first time:"
 echo "    System Settings → Privacy & Security → Full Disk Access"

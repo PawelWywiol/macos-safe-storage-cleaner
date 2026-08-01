@@ -19,6 +19,8 @@ struct PanelView: View {
             Picker("", selection: $model.tab) {
                 Text("Profile").tag(AppModel.Tab.profiles)
                 Text("Reguły").tag(AppModel.Tab.rules)
+                Text("Dziennik").tag(AppModel.Tab.log)
+                Text("Ustawienia").tag(AppModel.Tab.settings)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -31,6 +33,8 @@ struct PanelView: View {
                 switch model.tab {
                 case .profiles: ProfilesTabView(model: model)
                 case .rules: RulesTabView(model: model)
+                case .log: LogTabView(model: model)
+                case .settings: SettingsTabView(model: model)
                 }
             }
 
@@ -125,7 +129,8 @@ struct PanelView: View {
                 CleanupReportView(
                     report: report,
                     undo: model.undoLastCleanup,
-                    dismiss: model.dismissReport
+                    dismiss: model.dismissReport,
+                    showLog: { model.tab = .log }
                 )
             }
         }

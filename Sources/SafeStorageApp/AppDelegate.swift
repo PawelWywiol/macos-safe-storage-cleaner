@@ -23,6 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         self.model = model
         statusItem = StatusItemController(model: model)
+        model.log.info(
+            "Uruchomiono aplikację "
+                + "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")")
 
         Task { await model.scan() }
         startBackgroundScanning(for: model)

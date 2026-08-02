@@ -1,32 +1,33 @@
-# Zasoby pakietu aplikacji
+# App bundle resources
 
 ## `SafeStorageCleaner.entitlements`
 
-Celowo minimalne. Zweryfikuj sam:
+Deliberately minimal. Check for yourself:
 
 ```
 codesign -d --entitlements - dist/SafeStorageCleaner.app
 ```
 
-Powinieneś zobaczyć wyłącznie `com.apple.security.app-sandbox = false` i nic więcej.
+You should see `com.apple.security.app-sandbox = false` and nothing else.
 
-**Brak sandboxa** — App Sandbox nie sięga `~/Library/Containers`, gdzie leży spora część
-odzyskiwalnego miejsca. Aplikacja opiera się na przyznanym ręcznie Full Disk Access, a w zamian
-nigdy nie skanuje poza zadeklarowanymi korzeniami z `rules.json`.
+**No sandbox** — App Sandbox cannot reach `~/Library/Containers`, where a large share of the
+reclaimable space lives. The app relies on manually granted Full Disk Access instead, and in
+exchange never scans outside the roots declared in `rules.json`.
 
-**Brak `com.apple.security.network.client`** — aplikacja nie ma powodu rozmawiać z siecią, a
-brak tego uprawnienia jest czymś, co możesz sprawdzić, zamiast brać na słowo.
+**No `com.apple.security.network.client`** — the app has no reason to talk to the network, and the
+absence of that entitlement is something you can verify rather than take on trust.
 
-Plik nie zawiera komentarzy XML celowo: parser AMFI używany przez `codesign` wywala się na nich
+The file deliberately contains no XML comments: the AMFI parser used by `codesign` chokes on them
 (`AMFIUnserializeXML: syntax error`).
 
 ## `Info.plist`
 
-`LSUIElement = true` — aplikacja agenta: pasek menu, bez ikony w Docku i bez wpisu w przełączniku
-aplikacji.
+`LSUIElement = true` — an agent app: menu bar only, no Dock icon and no entry in the app switcher.
 
 ## `AppIcon.icns`
 
-Opcjonalny, jeszcze nie dodany. Buduje się przez `iconutil -c icns AppIcon.iconset`, bo `actool`
-(kompilator katalogów zasobów) jest wyłącznie w pełnym Xcode. Format `.icon` z Tahoe wymaga Icon
-Composera, również tylko z Xcode — dlatego klasyczny `.icns`.
+Drawn in code (`Scripts/make-icon.swift`, CoreGraphics) and committed, so a fresh clone builds
+without running the generator. `bundle.sh` regenerates the file when it is missing.
+
+A classic `.icns` via `iconutil -c icns`, because `actool` (the asset catalog compiler) ships only
+with the full Xcode, and Tahoe's `.icon` format needs Icon Composer — also Xcode only.

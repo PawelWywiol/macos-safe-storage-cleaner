@@ -57,5 +57,5 @@ for s in json.load(open('$SWEEPS'))['sweeps']:
 ")
 
 echo "---"
-echo "sprawdzono $checked źródeł, błędów: $failures"
+echo "checked $checked sources, failures: $failures"
 exit $((failures > 0))

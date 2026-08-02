@@ -220,9 +220,11 @@ swift format lint --strict --recursive Sources Tests
 open dist/SafeStorageCleaner.app
 ```
 
-The icon is drawn in code (`Scripts/make-icon.swift`, CoreGraphics) rather than committed as
-artwork, because a full Xcode — and with it `actool` and Icon Composer — is not available.
-`bundle.sh` regenerates it when missing; run the script directly to change the design.
+The icon is drawn in code (`Scripts/make-icon.swift`, CoreGraphics) rather than authored in a
+design tool, because a full Xcode — and with it `actool` and Icon Composer — is not available.
+`Resources/AppIcon.icns` is committed so a fresh clone builds without running the generator;
+delete it and `bundle.sh` draws it again, or run `swift Scripts/make-icon.swift` to change the
+design.
 
 `verify-sources.sh` exists because unit tests cannot catch this class of error: they can assert a
 rule *has* an `https://` source, not that the page is real. One shipped rule cited a URL that had
@@ -254,7 +256,7 @@ deleted, "it works" is a hypothesis. Everything still goes to the Trash.
 ```
 Sources/SafeStorageCore/     all logic, zero UI → testable with swift test
   Safety/     FilePath, Denylist, FirmlinkBoundaries, PathGuard, ProcessGuard,
-              AgeGate, FullDiskAccess
+              AgeGate, FullDiskAccess, WorkspaceBridge
   Scanning/   DirectoryMeasurer, VolumeStats, Scanner
   Projects/   SweepTarget, ProjectRoot, ProjectSweeper
   Profiles/   CleanupProfile, ProfileStore, ProfilePlanner
@@ -283,7 +285,8 @@ on the same volume. "Do Kosza: 400 MB" is what moved; "Zwolnione teraz" is the m
 free space and is zero **by definition** when trashing. Space comes back when the Trash is emptied,
 which the app never does on its own. A non-zero "Zwolnione teraz" comes from rules that run a tool's
 own command (`brew cleanup`, `docker prune`), which delete permanently because they do it
-themselves.
+themselves — and from a cleanup where you ticked **Usuń od razu**, which is reported on its own
+line as "Usunięto trwale" precisely so it cannot be read as a trip to the Trash.
 
 Free space is likewise reported as two numbers, because Finder and `df` disagree: the difference is
 Time Machine snapshots and iCloud files that macOS reclaims by itself. The app explains this and
@@ -295,3 +298,11 @@ A new rule goes in `Sources/SafeStorageCore/Resources/rules.json`, a new build a
 `sweeps.json`. Tests enforce that each has an `https://` source, a unique identifier, a description
 of the cost, and does not intersect the denylist. A rule pointing at a path that does not exist is
 simply inactive — a tool that was never installed must never cause an error.
+
+## License
+
+[MIT](LICENSE) © Paweł Wywioł
+
+The catalog cites third-party documentation; those pages belong to their respective owners. This
+software is provided without warranty — read the five safety layers above and decide for yourself
+whether you trust it with Full Disk Access before you grant it.

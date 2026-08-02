@@ -131,8 +131,7 @@ struct PanelView: View {
                         Text(
                             "W kolejce: "
                                 + Format.count(
-                                    model.queue.waitingCount + (model.queue.isRunning ? 1 : 0),
-                                    "pozycja", "pozycje", "pozycji")
+                                    model.queue.pendingCount, "pozycja", "pozycje", "pozycji")
                                 + " · do \(Format.bytes(model.queue.remainingBytes))"
                         )
                         .font(.callout)

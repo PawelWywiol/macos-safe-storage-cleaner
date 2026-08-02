@@ -115,15 +115,24 @@ struct CleanupReportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // `trashedBytes`, not the estimate: when every rule failed, the estimate would
-            // announce gigabytes that never moved. Honest about the two-step nature of the
-            // Trash too — nothing is freed until it is emptied, and the app never empties it.
-            Text("Przeniesiono do Kosza: \(Format.bytes(report.trashedBytes))")
-                .font(.callout.weight(.medium))
+            // Measured amounts, not the estimate: when every rule failed, the estimate would
+            // announce gigabytes that never moved. The two routes are reported separately —
+            // one still needs the Trash emptying, the other is already gone for good.
+            if report.trashedBytes > 0 || report.deletedBytes == 0 {
+                Text("Przeniesiono do Kosza: \(Format.bytes(report.trashedBytes))")
+                    .font(.callout.weight(.medium))
+            }
             if report.trashedBytes > 0 {
                 Text("Miejsce zwolni się po opróżnieniu Kosza.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+            if report.deletedBytes > 0 {
+                Text("Usunięto trwale: \(Format.bytes(report.deletedBytes))")
+                    .font(.callout.weight(.medium))
+                Text("Tego nie da się cofnąć — pliki nie trafiły do Kosza.")
+                    .font(.caption)
+                    .foregroundStyle(.orange)
             }
 
             // The first reason inline, the rest in the log. A count on its own tells the user

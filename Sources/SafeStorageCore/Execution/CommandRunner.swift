@@ -35,6 +35,8 @@ public struct SystemCommandRunner: CommandExecuting {
         case notExecutable(String)
         case timedOut(String)
         case launchFailed(String)
+        /// The queue item was stopped while the tool was still working.
+        case cancelled(String)
     }
 
     public static let defaultTimeout: TimeInterval = 300
@@ -65,31 +67,73 @@ public struct SystemCommandRunner: CommandExecuting {
         process.standardOutput = outputPipe
         process.standardError = errorPipe
 
+        // Drained in the background rather than with `readDataToEndOfFile`. That call returns only
+        // once the child closes the pipe, so reading first meant this thread sat in the read and
+        // never reached the loop below: neither the timeout nor a stop request could fire. A tool
+        // that fills the 64 KB pipe buffer still cannot deadlock, because these keep emptying it.
+        let output = Buffer()
+        let errorOutput = Buffer()
+        drain(outputPipe.fileHandleForReading, into: output)
+        drain(errorPipe.fileHandleForReading, into: errorOutput)
+
         do {
             try process.run()
         } catch {
             throw Failure.launchFailed("\(executable): \(error.localizedDescription)")
         }
 
-        // Read before waiting: a tool that fills the pipe buffer would otherwise block
-        // forever while we wait for it to exit.
-        let outputData = outputPipe.fileHandleForReading.readDataToEndOfFile()
-        let errorData = errorPipe.fileHandleForReading.readDataToEndOfFile()
-
         let deadline = Date().addingTimeInterval(timeout)
+        var wasCancelled = false
         while process.isRunning && Date() < deadline {
+            if Task.isCancelled {
+                wasCancelled = true
+                break
+            }
             usleep(50_000)
         }
-        if process.isRunning {
+
+        let overran = process.isRunning
+        if overran {
+            // SIGTERM, not SIGKILL: every tool here is a package manager part-way through its own
+            // store, and the graceful signal is the one that lets it release its locks.
             process.terminate()
-            throw Failure.timedOut(executable)
         }
         process.waitUntilExit()
+        finish(outputPipe.fileHandleForReading, into: output)
+        finish(errorPipe.fileHandleForReading, into: errorOutput)
 
+        if overran {
+            throw wasCancelled ? Failure.cancelled(executable) : Failure.timedOut(executable)
+        }
         return CommandResult(
             exitCode: process.terminationStatus,
-            standardOutput: String(decoding: outputData, as: UTF8.self),
-            standardError: String(decoding: errorData, as: UTF8.self)
+            standardOutput: output.text,
+            standardError: errorOutput.text
         )
+    }
+
+    private func drain(_ handle: FileHandle, into buffer: Buffer) {
+        handle.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+                return
+            }
+            buffer.append(chunk)
+        }
+    }
+
+    /// Detaches the handler and takes whatever it had not picked up yet.
+    private func finish(_ handle: FileHandle, into buffer: Buffer) {
+        handle.readabilityHandler = nil
+        if let rest = try? handle.readToEnd() { buffer.append(rest) }
+    }
+
+    private final class Buffer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+
+        func append(_ chunk: Data) { lock.withLock { data.append(chunk) } }
+        var text: String { lock.withLock { String(decoding: data, as: UTF8.self) } }
     }
 }

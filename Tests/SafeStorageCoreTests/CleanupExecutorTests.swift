@@ -140,6 +140,47 @@ struct CleanupExecutorTests {
         #expect(!FileManager.default.fileExists(atPath: target.path))
     }
 
+    /// The opt-in path. Runs against a temporary tree with the real `PermanentRemover`, because
+    /// the thing worth proving is that the files are actually gone and that nothing offers an
+    /// undo for them.
+    @Test("Permanent deletion removes the files and offers no undo")
+    func permanentDeletionLeavesNothingToRestore() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        let target = try tree.directory("GPUCache")
+        try tree.file("GPUCache/a.bin", bytes: 10)
+
+        let report = executor(remover: PermanentRemover()).execute([
+            finding(
+                rule(action: .init(kind: .removeDirectory, path: target.path)),
+                paths: [target.path])
+        ])
+
+        #expect(!FileManager.default.fileExists(atPath: target.path))
+        #expect(report.undoMap.isEmpty, "a deleted file must never look restorable")
+        #expect(report.trashedBytes == 0)
+        #expect(report.deletedBytes == 1000)
+        #expect(report.outcomes.first?.result == .deleted(items: [target.path]))
+    }
+
+    @Test("The same rule without the opt-in goes to the Trash and stays undoable")
+    func defaultRouteStaysReversible() throws {
+        let tree = try TempTree()
+        defer { tree.cleanup() }
+        let target = try tree.directory("GPUCache")
+        try tree.file("GPUCache/a.bin", bytes: 10)
+
+        let report = executor(remover: RecordingRemover()).execute([
+            finding(
+                rule(action: .init(kind: .removeDirectory, path: target.path)),
+                paths: [target.path])
+        ])
+
+        #expect(report.deletedBytes == 0)
+        #expect(report.trashedBytes == 1000)
+        #expect(report.undoMap.count == 1)
+    }
+
     @Test("An already-empty directory is reported, not treated as a failure")
     func emptyDirectoryIsRefusedGracefully() throws {
         let tree = try TempTree()

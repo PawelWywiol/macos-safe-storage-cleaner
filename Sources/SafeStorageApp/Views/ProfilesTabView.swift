@@ -64,9 +64,9 @@ struct ProfilesTabView: View {
                 ConfirmCleanupView(
                     model: model,
                     profile: profile,
-                    confirm: {
+                    confirm: { permanently in
                         sheet = nil
-                        model.clean(profile: profile)
+                        model.clean(profile: profile, permanently: permanently)
                     },
                     cancel: { sheet = nil }
                 )
@@ -126,8 +126,26 @@ private struct ProfileCard: View {
                 Text(bytes > 0 ? "do \(Format.bytes(bytes))" : "nic do usunięcia")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(bytes > 0 ? .primary : .secondary)
-                Button("Wyczyść", action: clean)
-                    .disabled(isBusy || bytes <= 0)
+                HStack(spacing: 4) {
+                    Button("Wyczyść", action: clean)
+                        .disabled(isBusy || bytes <= 0)
+                    // A visible button rather than only a right-click: a menu nobody can see is
+                    // a menu nobody finds.
+                    Menu {
+                        Button("Edytuj…", action: edit)
+                        Button("Usuń profil", role: .destructive, action: delete)
+                    } label: {
+                        VerticalEllipsis()
+                    }
+                    // `.button`, not `.borderlessButton`: the borderless style hands the label to
+                    // AppKit, which keeps the symbol and throws the geometry away — a rotated
+                    // `ellipsis` came out horizontal. This style renders the label in SwiftUI.
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Więcej opcji")
+                }
             }
         }
         .padding(12)
@@ -156,21 +174,45 @@ private struct ProfileCard: View {
 
 }
 
+/// Three dots stacked, drawn rather than named: `ellipsis.vertical` does not exist in this
+/// system's symbol set, and rotating `ellipsis` only works where SwiftUI draws the label itself.
+private struct VerticalEllipsis: View {
+    var body: some View {
+        VStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                Circle().frame(width: 4, height: 4)
+            }
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .contentShape(.rect)
+    }
+}
+
 /// Nothing is trashed until the exact list has been shown. For catalog rules the paths are
 /// fixed and citable; for a project sweep they were discovered on this machine minutes ago,
 /// which is precisely when a preview is worth the extra click.
 private struct ConfirmCleanupView: View {
     let model: AppModel
     let profile: CleanupProfile
-    let confirm: () -> Void
+    let confirm: (Bool) -> Void
     let cancel: () -> Void
+
+    /// Off every single time this sheet opens. Nothing persists it, by design: an irreversible
+    /// default is one forgotten checkbox away from losing work the user meant to keep.
+    @State private var permanently = false
 
     var body: some View {
         let plan = model.plan(for: profile)
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("„\(profile.name)” — do Kosza trafi do \(Format.bytes(plan.reclaimableBytes))")
-                .font(.headline)
+            Text(
+                permanently
+                    ? "„\(profile.name)” — trwale zniknie do \(Format.bytes(plan.reclaimableBytes))"
+                    : "„\(profile.name)” — do Kosza trafi do \(Format.bytes(plan.reclaimableBytes))"
+            )
+            .font(.headline)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
@@ -188,25 +230,38 @@ private struct ConfirmCleanupView: View {
             .frame(height: 280)
             .background(.quaternary.opacity(0.3), in: .rect(cornerRadius: 8))
 
-            Text(
-                "Wszystko idzie do Kosza, nie kasuje się trwale. Kosz zostaje nietknięty — "
-                    + "miejsce zwolni się dopiero po jego opróżnieniu."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            Toggle("Usuń od razu, z pominięciem Kosza", isOn: $permanently)
+                .toggleStyle(.checkbox)
+                .font(.callout)
+
+            Text(explanation)
+                .font(.caption)
+                .foregroundStyle(permanently ? .orange : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             HStack {
                 Button("Anuluj", action: cancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Przenieś do Kosza", action: confirm)
-                    .keyboardShortcut(.defaultAction)
+                Button(permanently ? "Usuń trwale" : "Przenieś do Kosza") { confirm(permanently) }
+                    // No Enter shortcut on the irreversible version: the destructive button must
+                    // be aimed at, not fallen onto.
+                    .keyboardShortcut(permanently ? nil : .defaultAction)
                     .disabled(plan.isEmpty)
             }
         }
         .padding(16)
         .frame(width: 460)
+    }
+
+    private var explanation: String {
+        permanently
+            ? "Pliki znikną od razu. Nie trafią do Kosza i nie da się ich przywrócić — ani tą "
+                + "aplikacją, ani przez „Przywróć” w Finderze. Reguły uruchamiane własnym "
+                + "poleceniem narzędzia (docker, pnpm, uv…) i tak sprzątają po swojemu, na nie "
+                + "ta opcja nie wpływa."
+            : "Wszystko idzie do Kosza, nie kasuje się trwale. Kosz zostaje nietknięty — "
+                + "miejsce zwolni się dopiero po jego opróżnieniu."
     }
 
     private func row(_ title: String, bytes: Int64) -> some View {

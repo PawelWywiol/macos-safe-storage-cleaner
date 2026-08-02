@@ -17,10 +17,11 @@ says so rather than quietly under-reporting.
 ### 2. Clean with a profile
 
 A profile is a saved selection with its own size and its own button. One ships by default —
-**Bezpieczne czyszczenie**, every safe-tier rule — and you can add as many as you like. Right-click
-a profile to edit or delete it; double-click to edit.
+**Bezpieczne czyszczenie**, every safe-tier rule — and you can add as many as you like. The **⋯**
+button on each card edits or deletes it; double-click and right-click do the same thing.
 
-Pressing **Wyczyść** shows the exact list of what will be moved to the Trash before anything moves.
+Pressing **Wyczyść** shows the exact list of what will be removed before anything moves, and lets
+you choose between the Trash and deleting outright.
 
 ### 3. Or pick individual rules
 
@@ -85,8 +86,16 @@ cannot tell the difference.
 
 ### 5. Undo
 
-Everything goes to the **Trash**, never a permanent delete, and the app never empties the Trash —
-that would take your unrelated files with it.
+Everything goes to the **Trash** by default, and the app never empties the Trash — that would take
+your unrelated files with it.
+
+The confirmation sheet has one opt-out: **Usuń od razu, z pominięciem Kosza**. Ticking it deletes
+outright, with no way back through this app or through Finder. It is off every time the sheet
+opens and nothing stores it — an irreversible default is one forgotten checkbox away from losing
+work you meant to keep. The same five safety layers run either way; only the last step differs.
+The Enter key stays bound to the Trash button, so the destructive one has to be aimed at. Rules
+that shell out to the tool's own command (`docker system prune`, `pnpm store prune`) are
+unaffected — those tools decide for themselves what happens to what they clear.
 
 The way back is **Cofnij** in the app, which is verified against 400 MB of a real cache and
 restored to the checksum. Do **not** count on Finder's "Put Back": testing shows that neither
@@ -108,10 +117,16 @@ Items run **strictly one at a time**, not in a pool: these are package managers 
 caches, and two racing on the same store is how a cleaner corrupts one. Each row shows the exact
 command or path, and its result once it finishes.
 
-**Zatrzymaj** holds the queue after the item currently running finishes — the tab says so rather
-than leaving you to discover it. A package manager killed halfway through pruning its own store is
-exactly the damage this app exists to avoid, so a running item cannot be cancelled; waiting ones
-can be removed individually or all at once.
+**Zatrzymaj** in the footer holds the whole queue *after* the running item finishes — the tab says
+so rather than leaving you to discover it.
+
+Every row also has its own **⋯** menu: stop, resume, retry, move up, move down, remove. Stopping a
+running item is a real interruption — the tool gets `SIGTERM`, not `SIGKILL`, so it can release its
+locks, and file removal stops between items, where each move has already completed atomically. The
+item comes back **parked** rather than finished, and resuming re-runs it from the top; anything
+already gone is simply not there any more, which the executor treats as nothing to do rather than
+an error. Reordering only moves items past other waiting items — the running one cannot be
+overtaken.
 
 ### 7. The log
 
@@ -198,7 +213,7 @@ A deletion candidate has to pass all five. Each layer can only refuse.
 No Xcode needed — Command Line Tools are enough.
 
 ```bash
-swift test                      # 161 tests
+swift test                      # 172 tests
 swift format lint --strict --recursive Sources Tests
 ./Scripts/verify-sources.sh     # do all 77 citations resolve
 ./Scripts/bundle.sh             # → dist/SafeStorageCleaner.app

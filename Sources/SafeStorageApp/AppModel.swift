@@ -78,7 +78,10 @@ final class AppModel {
             knownSweepIDs: Set(sweepCatalog.targets.map(\.id)))
 
         queue = CleanupQueue(
-            executor: CleanupExecutor(denylist: denylist, firmlinks: firmlinks), log: log)
+            executor: CleanupExecutor(denylist: denylist, firmlinks: firmlinks),
+            permanentExecutor: CleanupExecutor(
+                denylist: denylist, firmlinks: firmlinks, remover: PermanentRemover()),
+            log: log)
         // Set after the stored properties are in place, because the closure captures self.
         queue.onDrained = { [weak self] report in
             guard let self else { return }
@@ -293,11 +296,13 @@ final class AppModel {
         tab = .queue
     }
 
-    func clean(profile: CleanupProfile) {
+    /// `permanently` is deliberately not part of the profile. It is decided in the confirmation
+    /// sheet, for that run only, so no saved setting can ever quietly skip the Trash.
+    func clean(profile: CleanupProfile, permanently: Bool = false) {
         let plan = plan(for: profile)
         queue.enqueue(
             plan.findings.map(CleanupQueue.Work.rule) + plan.sweeps.map(CleanupQueue.Work.sweep),
-            label: "profil „\(profile.name)”")
+            label: "profil „\(profile.name)”", permanently: permanently)
         tab = .queue
     }
 

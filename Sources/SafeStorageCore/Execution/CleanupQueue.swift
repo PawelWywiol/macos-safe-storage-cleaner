@@ -37,7 +37,11 @@ public final class CleanupQueue {
     public struct Item: Identifiable, Sendable {
         public enum State: Sendable, Equatable {
             case waiting
+            /// Parked by the user. Skipped until they put it back.
+            case held
             case running
+            /// Stop requested; the tool is still unwinding.
+            case stopping
             case done(CleanupOutcome.Result)
         }
 
@@ -46,16 +50,21 @@ public final class CleanupQueue {
         /// How the work will be carried out, in one line — the command or the path.
         public let method: String
         public let expectedBytes: Int64
+        /// Skips the Trash. Chosen for one run at a time and never stored anywhere.
+        public let permanent: Bool
         public fileprivate(set) var state: State = .waiting
 
         let work: Work
 
         public var isWaiting: Bool { state == .waiting }
+        /// Still has work left to do, whether or not it is allowed to run right now.
+        public var isPending: Bool { state == .waiting || state == .held }
+        public var isActive: Bool { state == .running || state == .stopping }
+        public var isFinished: Bool { if case .done = state { true } else { false } }
     }
 
     public private(set) var items: [Item] = []
-    /// Set by the user. Takes effect after the running item finishes: a package manager killed
-    /// halfway through pruning its own store is exactly the damage this app exists to avoid.
+    /// Set by the user, for the whole queue. Individual items can also be parked on their own.
     public private(set) var isPaused = false
     public private(set) var isRunning = false
 
@@ -63,42 +72,57 @@ public final class CleanupQueue {
     public var onDrained: ((CleanupReport) -> Void)?
 
     private let executor: CleanupExecutor
+    private let permanentExecutor: CleanupExecutor
     private let log: ActivityLog
     private var outcomes: [CleanupOutcome] = []
     private var undoMap: [String: String] = [:]
     private var expectedTotal: Int64 = 0
     private var freeSpaceAtStart: Int64?
 
-    public init(executor: CleanupExecutor, log: ActivityLog) {
+    /// What to do with the running item once it actually stops. Only one item ever runs, so one
+    /// slot is enough.
+    private enum StopIntent { case hold, remove }
+    private var stopIntent: StopIntent?
+    private var runningJob: Task<CleanupOutcome, Never>?
+
+    /// Two executors rather than a flag, so nothing can flip a Trash run into a deleting one
+    /// half way through: the object that deletes is a different object, built once.
+    public init(executor: CleanupExecutor, permanentExecutor: CleanupExecutor, log: ActivityLog) {
         self.executor = executor
+        self.permanentExecutor = permanentExecutor
         self.log = log
     }
 
     public var waitingCount: Int { items.filter(\.isWaiting).count }
-    public var isBusy: Bool { isRunning || waitingCount > 0 }
+    public var heldCount: Int { items.filter { $0.state == .held }.count }
+    /// Everything that has not finished: waiting, parked, or in flight.
+    public var pendingCount: Int { items.filter { $0.isPending || $0.isActive }.count }
+    public var isBusy: Bool { pendingCount > 0 }
     public var remainingBytes: Int64 {
-        items.filter { $0.state == .waiting || $0.state == .running }
-            .reduce(0) { $0 + $1.expectedBytes }
+        items.filter { $0.isPending || $0.isActive }.reduce(0) { $0 + $1.expectedBytes }
     }
 
     // MARK: - Queueing
 
-    public func enqueue(_ work: [Work], label: String) {
+    public func enqueue(_ work: [Work], label: String, permanently: Bool = false) {
         guard !work.isEmpty else { return }
 
-        if !isBusy { startBatch() }
+        beginIfIdle()
         for unit in work {
             items.append(
                 Item(
-                    title: unit.title, method: Self.method(for: unit),
-                    expectedBytes: unit.expectedBytes, work: unit))
+                    title: unit.title, method: Self.method(for: unit, permanent: permanently),
+                    expectedBytes: unit.expectedBytes, permanent: permanently, work: unit))
         }
         expectedTotal += work.reduce(0) { $0 + $1.expectedBytes }
 
         log.info(
             "Kolejka — \(label): dodano "
-                + Format.count(work.count, "pozycję", "pozycje", "pozycji"))
-        for unit in work { log.info("  → \(unit.title): \(Self.method(for: unit))") }
+                + Format.count(work.count, "pozycję", "pozycje", "pozycji")
+                + (permanently ? " — USUWANIE TRWAŁE, z pominięciem Kosza" : ""))
+        for unit in work {
+            log.info("  → \(unit.title): \(Self.method(for: unit, permanent: permanently))")
+        }
 
         pump()
     }
@@ -116,20 +140,89 @@ public final class CleanupQueue {
         pump()
     }
 
-    /// Only a waiting item can be dropped. The running one is already talking to a package
-    /// manager, and there is no safe moment to interrupt that from here.
+    // MARK: - Single items
+
+    /// Parks one item. A waiting item simply stops being eligible; a running one is asked to
+    /// stop and comes back parked, so the user can start it again from the top.
+    public func hold(_ id: Item.ID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        switch items[index].state {
+        case .waiting:
+            items[index].state = .held
+            log.info("Wstrzymano w kolejce: \(items[index].title)")
+        case .running:
+            items[index].state = .stopping
+            stopIntent = .hold
+            runningJob?.cancel()
+            log.warning("Zatrzymywanie: \(items[index].title)")
+        case .held, .stopping, .done:
+            return
+        }
+    }
+
+    /// Puts a parked or finished item back in line. A finished one runs again from the start —
+    /// everything already gone is simply not there any more, which the executor treats as
+    /// nothing to do rather than an error.
+    public func requeue(_ id: Item.ID) {
+        guard let index = items.firstIndex(where: { $0.id == id }),
+            !items[index].isActive, items[index].state != .waiting
+        else { return }
+
+        let wasFinished = items[index].isFinished
+        beginIfIdle()
+        items[index].state = .waiting
+        if wasFinished { expectedTotal += items[index].expectedBytes }
+        log.info("Ponownie w kolejce: \(items[index].title)")
+        pump()
+    }
+
+    /// Drops one item whatever it is doing. A running one is stopped first and leaves the list
+    /// when it has actually let go.
     public func remove(_ id: Item.ID) {
-        guard let index = items.firstIndex(where: { $0.id == id && $0.isWaiting }) else { return }
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+
+        if items[index].isActive {
+            items[index].state = .stopping
+            stopIntent = .remove
+            runningJob?.cancel()
+            log.warning("Zatrzymywanie i usuwanie z kolejki: \(items[index].title)")
+            return
+        }
+
         let removed = items.remove(at: index)
-        expectedTotal -= removed.expectedBytes
+        if !removed.isFinished { expectedTotal -= removed.expectedBytes }
         log.info("Usunięto z kolejki: \(removed.title)")
         finishIfDrained()
     }
 
+    public func canMove(_ id: Item.ID, up: Bool) -> Bool {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].isPending
+        else { return false }
+        return neighbour(of: index, step: up ? -1 : 1) != nil
+    }
+
+    public func move(_ id: Item.ID, up: Bool) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].isPending,
+            let target = neighbour(of: index, step: up ? -1 : 1)
+        else { return }
+        items.swapAt(index, target)
+    }
+
+    /// The nearest item in that direction that is also waiting its turn. Skipping over finished
+    /// and running rows keeps the order the user sets meaningful — those cannot be overtaken.
+    private func neighbour(of index: Int, step: Int) -> Int? {
+        var candidate = index + step
+        while items.indices.contains(candidate) {
+            if items[candidate].isPending { return candidate }
+            candidate += step
+        }
+        return nil
+    }
+
     public func removeAllWaiting() {
-        let dropped = items.filter(\.isWaiting)
+        let dropped = items.filter(\.isPending)
         guard !dropped.isEmpty else { return }
-        items.removeAll(where: \.isWaiting)
+        items.removeAll(where: \.isPending)
         expectedTotal -= dropped.reduce(0) { $0 + $1.expectedBytes }
         log.info(
             "Wyczyszczono kolejkę: "
@@ -140,12 +233,13 @@ public final class CleanupQueue {
     /// Clears finished rows so the tab shows what is left to do, not a history — that is what
     /// the log is for.
     public func clearFinished() {
-        items.removeAll { if case .done = $0.state { true } else { false } }
+        items.removeAll(where: \.isFinished)
     }
 
     // MARK: - Running
 
-    private func startBatch() {
+    private func beginIfIdle() {
+        guard !isBusy else { return }
         outcomes = []
         undoMap = [:]
         expectedTotal = 0
@@ -161,30 +255,47 @@ public final class CleanupQueue {
         items[index].state = .running
         let work = items[index].work
         let id = items[index].id
-        let executor = executor
+        let executor = items[index].permanent ? permanentExecutor : executor
+
+        // Detached so a five-minute lock wait happens anywhere but the main actor, and held onto
+        // so the user can cancel it: a detached task does not inherit anyone else's cancellation.
+        let job = Task.detached(priority: .utility) {
+            switch work {
+            case .rule(let finding): executor.perform(finding)
+            case .sweep(let instruction): executor.perform(instruction)
+            }
+        }
+        runningJob = job
 
         Task { [weak self] in
-            // Detached so a five-minute lock wait happens anywhere but the main actor.
-            let outcome = await Task.detached(priority: .utility) {
-                switch work {
-                case .rule(let finding): executor.perform(finding)
-                case .sweep(let instruction): executor.perform(instruction)
-                }
-            }.value
+            let outcome = await job.value
             self?.complete(id, with: outcome)
         }
     }
 
     private func complete(_ id: Item.ID, with outcome: CleanupOutcome) {
         isRunning = false
-        if let index = items.firstIndex(where: { $0.id == id }) {
-            items[index].state = .done(outcome.result)
-        }
+        runningJob = nil
+        let intent = stopIntent
+        stopIntent = nil
+
         if case .trashed(let moved) = outcome.result {
             undoMap.merge(moved) { current, _ in current }
         }
         outcomes.append(outcome)
         record(outcome)
+
+        if let index = items.firstIndex(where: { $0.id == id }) {
+            switch intent {
+            case .remove:
+                expectedTotal -= items[index].expectedBytes
+                items.remove(at: index)
+            case .hold:
+                items[index].state = .held
+            case nil:
+                items[index].state = .done(outcome.result)
+            }
+        }
 
         pump()
         finishIfDrained()
@@ -203,6 +314,7 @@ public final class CleanupQueue {
 
         log.info(
             "Kolejka pusta: do Kosza \(Format.bytes(report.trashedBytes)), "
+                + "usunięto trwale \(Format.bytes(report.deletedBytes)), "
                 + "błędów \(report.failures.count), pominiętych \(report.refusals.count)")
 
         outcomes = []
@@ -211,10 +323,11 @@ public final class CleanupQueue {
 
     // MARK: - Description
 
-    private static func method(for work: Work) -> String {
+    private static func method(for work: Work, permanent: Bool) -> String {
+        let verb = permanent ? "usuń trwale" : "do Kosza"
         switch work {
         case .sweep(let instruction):
-            return "do Kosza \(instruction.candidate.path)"
+            return "\(verb) \(instruction.candidate.path)"
         case .rule(let finding):
             switch finding.rule.action.kind {
             case .command:
@@ -222,9 +335,9 @@ public final class CleanupQueue {
                     finding.rule.action.resolvedExecutable ?? "(nie znaleziono programu)"
                 return ([executable] + (finding.rule.action.args ?? [])).joined(separator: " ")
             case .removeDirectory:
-                return "do Kosza: \(finding.paths.joined(separator: ", "))"
+                return "\(verb): \(finding.paths.joined(separator: ", "))"
             case .removeContents:
-                return "do Kosza zawartość: \(finding.paths.joined(separator: ", "))"
+                return "\(verb) zawartość: \(finding.paths.joined(separator: ", "))"
             case .reportOnly:
                 return "tylko informacyjna"
             }
@@ -238,6 +351,11 @@ public final class CleanupQueue {
                 "  ✓ \(outcome.ruleTitle): do Kosza "
                     + Format.count(moved.count, "pozycja", "pozycje", "pozycji")
                     + " (\(Format.bytes(outcome.expectedBytes)))")
+        case .deleted(let items):
+            log.warning(
+                "  ✓ \(outcome.ruleTitle): usunięto trwale "
+                    + Format.count(items.count, "pozycja", "pozycje", "pozycji")
+                    + " (\(Format.bytes(outcome.expectedBytes))) — bez możliwości cofnięcia")
         case .commandSucceeded(let output):
             let tail = output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(200)
             log.info(

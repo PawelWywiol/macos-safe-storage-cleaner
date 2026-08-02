@@ -5,6 +5,9 @@ public struct CleanupOutcome: Sendable {
     public enum Result: Sendable, Equatable {
         /// Items moved to the Trash, keyed by original path.
         case trashed(movedItems: [String: String])
+        /// Items deleted outright, by explicit request. Separate from `trashed` on purpose:
+        /// there is no undo map to offer and the report must not imply there is one.
+        case deleted(items: [String])
         case commandSucceeded(output: String)
         /// Refused by a guard. Not an error — this is the system working.
         case refused(reason: String)
@@ -21,7 +24,7 @@ public struct CleanupOutcome: Sendable {
 
     public var succeeded: Bool {
         switch result {
-        case .trashed, .commandSucceeded, .wouldHaveActed: true
+        case .trashed, .deleted, .commandSucceeded, .wouldHaveActed: true
         case .refused, .failed: false
         }
     }
@@ -44,6 +47,15 @@ public struct CleanupReport: Sendable {
     public var trashedBytes: Int64 {
         outcomes.reduce(0) { total, outcome in
             if case .trashed = outcome.result { return total + outcome.expectedBytes }
+            return total
+        }
+    }
+
+    /// Bytes deleted outright. Unlike `trashedBytes` this is space actually gone, so it needs no
+    /// "empty the Trash first" caveat — and no undo button.
+    public var deletedBytes: Int64 {
+        outcomes.reduce(0) { total, outcome in
+            if case .deleted = outcome.result { return total + outcome.expectedBytes }
             return total
         }
     }
@@ -71,6 +83,10 @@ public struct CleanupExecutor: Sendable {
     private let dryRun: Bool
     /// Overridable only so tests can act on a fixture tree outside the real home directory.
     private let home: String
+
+    /// Said the same way everywhere, because the user needs to recognise it as their own doing
+    /// rather than a failure.
+    public static let cancelledReason = "Zatrzymane przez użytkownika"
 
     public init(
         denylist: Denylist,
@@ -252,6 +268,8 @@ public struct CleanupExecutor: Sendable {
                     : outcome(
                         .failed(
                             reason: "kod \(result.exitCode): \(result.standardError.prefix(200))"))
+            } catch SystemCommandRunner.Failure.cancelled {
+                return outcome(.refused(reason: Self.cancelledReason))
             } catch {
                 return outcome(.failed(reason: "\(error)"))
             }
@@ -288,6 +306,10 @@ public struct CleanupExecutor: Sendable {
         var failures: [String] = []
 
         for url in urls {
+            // Between items is the only safe place to stop: each move is atomic, so a queue item
+            // interrupted here leaves a partially cleaned directory and nothing half-moved.
+            if Task.isCancelled { break }
+
             // Gone since the scan, or never there at all. Either way there is nothing to do
             // and nothing has gone wrong — an uninstalled tool must not produce an error.
             guard FilePath.existsWithoutFollowingLinks(FilePath.lexical(url.path)) else { continue }
@@ -330,6 +352,11 @@ public struct CleanupExecutor: Sendable {
         if moved.isEmpty && !failures.isEmpty {
             return outcome(.failed(reason: failures.joined(separator: "; ")))
         }
-        return outcome(.trashed(movedItems: moved))
+        if moved.isEmpty && Task.isCancelled {
+            return outcome(.refused(reason: Self.cancelledReason))
+        }
+        return remover.isPermanent
+            ? outcome(.deleted(items: moved.keys.sorted()))
+            : outcome(.trashed(movedItems: moved))
     }
 }

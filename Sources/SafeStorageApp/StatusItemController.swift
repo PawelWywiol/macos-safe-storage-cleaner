@@ -65,6 +65,8 @@ final class StatusItemController {
             _ = model.launchAtLogin
             _ = model.launchAtLoginError
             _ = model.log.entries
+            _ = model.queue.items
+            _ = model.queue.isPaused
         } onChange: { [weak self] in
             Task { @MainActor in
                 guard let self else { return }

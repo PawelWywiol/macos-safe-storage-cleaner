@@ -34,7 +34,7 @@ struct ProfilesTabView: View {
                                 profile: profile,
                                 bytes: model.plan(for: profile).reclaimableBytes,
                                 problems: model.problems(for: profile),
-                                isBusy: model.phase != .idle,
+                                isBusy: model.phase == .scanning,
                                 clean: { sheet = .confirm(profile) },
                                 edit: { sheet = .editor(profile) },
                                 delete: { model.delete(profile) }
@@ -66,7 +66,7 @@ struct ProfilesTabView: View {
                     profile: profile,
                     confirm: {
                         sheet = nil
-                        Task { await model.clean(profile: profile) }
+                        model.clean(profile: profile)
                     },
                     cancel: { sheet = nil }
                 )

@@ -14,13 +14,13 @@ final class AppModel {
     enum Phase: Equatable {
         case idle
         case scanning
-        case cleaning
         case failed(String)
     }
 
     enum Tab: Hashable {
         case profiles
         case rules
+        case queue
         case log
         case settings
     }
@@ -51,6 +51,8 @@ final class AppModel {
 
     let sweepCatalog: SweepCatalog
     let log = ActivityLog()
+    /// Cleanups run here, one at a time, off the main actor. Nothing in the panel waits on them.
+    let queue: CleanupQueue
 
     private let catalog: RuleCatalog
     private let denylist: Denylist
@@ -74,6 +76,15 @@ final class AppModel {
         profiles = profileStore.load(
             knownRuleIDs: Set(catalog.rules.map(\.id)),
             knownSweepIDs: Set(sweepCatalog.targets.map(\.id)))
+
+        queue = CleanupQueue(
+            executor: CleanupExecutor(denylist: denylist, firmlinks: firmlinks), log: log)
+        // Set after the stored properties are in place, because the closure captures self.
+        queue.onDrained = { [weak self] report in
+            guard let self else { return }
+            lastReport = report
+            Task { await self.scan() }
+        }
 
         // Seeded only when no file has ever been written. An empty first screen would leave the
         // user to assemble the obvious profile by hand; re-seeding after they deleted it would
@@ -277,89 +288,17 @@ final class AppModel {
         }
     }
 
-    func clean() async {
-        await run(findings: selectedFindings, sweeps: [], label: "zaznaczone reguły")
+    func clean() {
+        queue.enqueue(selectedFindings.map(CleanupQueue.Work.rule), label: "zaznaczone reguły")
+        tab = .queue
     }
 
-    func clean(profile: CleanupProfile) async {
+    func clean(profile: CleanupProfile) {
         let plan = plan(for: profile)
-        await run(findings: plan.findings, sweeps: plan.sweeps, label: "profil „\(profile.name)”")
-    }
-
-    private func run(
-        findings: [Finding], sweeps instructions: [SweepInstruction], label: String
-    ) async {
-        guard !findings.isEmpty || !instructions.isEmpty, phase == .idle else { return }
-        phase = .cleaning
-
-        let expected =
-            findings.reduce(0) { $0 + $1.reclaimableBytes }
-            + instructions.reduce(0) { $0 + $1.candidate.reclaimableBytes }
-        log.info(
-            "Czyszczenie — \(label): "
-                + Format.count(
-                    findings.count + instructions.count, "pozycja", "pozycje", "pozycji") + ", "
-                + "do \(Format.bytes(expected))")
-        // Logged before acting, and from the rule rather than from the outcome, so the record
-        // says what was attempted even if the process dies mid-run.
-        for finding in findings {
-            log.info("  → \(finding.rule.title): \(Self.method(for: finding))")
-        }
-        for instruction in instructions {
-            log.info(
-                "  → \(instruction.candidate.projectName) / \(instruction.target.label): "
-                    + "do Kosza \(instruction.candidate.path)")
-        }
-
-        let executor = CleanupExecutor(denylist: denylist, firmlinks: firmlinks)
-        let report = executor.execute(findings, sweeps: instructions)
-        record(report)
-
-        lastReport = report
-        phase = .idle
-        await scan()
-    }
-
-    /// How a rule will act, spelled out. A command rule that fails is unreadable without the
-    /// command line that produced the failure.
-    private static func method(for finding: Finding) -> String {
-        switch finding.rule.action.kind {
-        case .command:
-            let executable = finding.rule.action.resolvedExecutable ?? "(nie znaleziono programu)"
-            return ([executable] + (finding.rule.action.args ?? [])).joined(separator: " ")
-        case .removeDirectory:
-            return "do Kosza: \(finding.paths.joined(separator: ", "))"
-        case .removeContents:
-            return "do Kosza zawartość: \(finding.paths.joined(separator: ", "))"
-        case .reportOnly:
-            return "tylko informacyjna"
-        }
-    }
-
-    private func record(_ report: CleanupReport) {
-        for outcome in report.outcomes {
-            switch outcome.result {
-            case .trashed(let moved):
-                log.info(
-                    "  ✓ \(outcome.ruleTitle): do Kosza "
-                        + Format.count(moved.count, "pozycja", "pozycje", "pozycji") + " "
-                        + "(\(Format.bytes(outcome.expectedBytes)))")
-            case .commandSucceeded(let output):
-                let tail = output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(200)
-                log.info(
-                    "  ✓ \(outcome.ruleTitle): polecenie zakończone"
-                        + (tail.isEmpty ? "" : " — \(tail)"))
-            case .refused(let reason):
-                log.warning("  ⤫ \(outcome.ruleTitle): pominięto — \(reason)")
-            case .failed(let reason):
-                log.error("  ✗ \(outcome.ruleTitle): \(reason)")
-            case .wouldHaveActed(let description):
-                log.info("  · \(outcome.ruleTitle): próba na sucho — \(description)")
-            }
-        }
-        log.info(
-            "Zakończono: do Kosza \(Format.bytes(report.trashedBytes)), "
-                + "błędów \(report.failures.count), pominiętych \(report.refusals.count)")
+        queue.enqueue(
+            plan.findings.map(CleanupQueue.Work.rule) + plan.sweeps.map(CleanupQueue.Work.sweep),
+            label: "profil „\(profile.name)”")
+        tab = .queue
     }
 
     func undoLastCleanup() {

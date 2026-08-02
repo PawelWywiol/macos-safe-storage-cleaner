@@ -142,7 +142,9 @@ public struct CleanupExecutor: Sendable {
     /// The project may have been moved onto a symlinked path, the marker file may be gone, the
     /// artifact may have been replaced by something else — and the scan result carries none of
     /// that. Re-deriving the verdict from the filesystem is the only version that is true now.
-    private func perform(_ sweep: SweepInstruction) -> CleanupOutcome {
+    /// One sweep, on its own. Public so a queue can run items singly and off the main actor
+    /// instead of holding the UI for the length of a whole batch.
+    public func perform(_ sweep: SweepInstruction) -> CleanupOutcome {
         let candidate = sweep.candidate
         let target = sweep.target
 
@@ -189,7 +191,7 @@ public struct CleanupExecutor: Sendable {
 
     // MARK: - Per-rule execution
 
-    private func perform(_ finding: Finding) -> CleanupOutcome {
+    public func perform(_ finding: Finding) -> CleanupOutcome {
         let rule = finding.rule
 
         func outcome(_ result: CleanupOutcome.Result) -> CleanupOutcome {

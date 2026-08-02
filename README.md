@@ -95,7 +95,25 @@ attributes, no `ptbN` record in the Trash's `.DS_Store`). Apparently only Finder
 only when Finder is the one moving the file. You can still drag items out of the Trash by hand;
 what you lose is the automatic return to the original location.
 
-### 6. The log
+### 6. The queue
+
+Cleanups do not run inline. Pressing **Wyczyść** adds the work to the **Kolejka** tab and returns
+immediately; the panel stays usable while it runs.
+
+That is not a nicety. One measured run took **5 minutes 4 seconds** with the whole app frozen —
+most of it a single `uv cache prune` waiting 300 seconds for a lock it never got. Work that can
+block for minutes cannot share a thread with the window reporting it.
+
+Items run **strictly one at a time**, not in a pool: these are package managers pruning shared
+caches, and two racing on the same store is how a cleaner corrupts one. Each row shows the exact
+command or path, and its result once it finishes.
+
+**Zatrzymaj** holds the queue after the item currently running finishes — the tab says so rather
+than leaving you to discover it. A package manager killed halfway through pruning its own store is
+exactly the damage this app exists to avoid, so a running item cannot be cancelled; waiting ones
+can be removed individually or all at once.
+
+### 7. The log
 
 The **Dziennik** tab records what the app did and why anything failed: every scan, every cleanup
 with the exact command or path it acted on, and the reason behind each failure and each refusal.
@@ -113,7 +131,7 @@ finds the daemon stopped now logs the whole thing:
 It lives in `~/Library/Application Support/SafeStorageCleaner/activity.log`, keeps the last 500
 lines, and the tab has **Kopiuj** and **Wyczyść dziennik**. Nothing leaves the machine.
 
-### 7. Start at login
+### 8. Start at login
 
 The **Ustawienia** tab has one switch: start the app at login. It goes through
 `SMAppService.mainApp`, so the entry appears in System Settings → General → Login Items and the
@@ -180,7 +198,7 @@ A deletion candidate has to pass all five. Each layer can only refuse.
 No Xcode needed — Command Line Tools are enough.
 
 ```bash
-swift test                      # 153 tests
+swift test                      # 161 tests
 swift format lint --strict --recursive Sources Tests
 ./Scripts/verify-sources.sh     # do all 77 citations resolve
 ./Scripts/bundle.sh             # → dist/SafeStorageCleaner.app
@@ -227,7 +245,7 @@ Sources/SafeStorageCore/     all logic, zero UI → testable with swift test
   Profiles/   CleanupProfile, ProfileStore, ProfilePlanner
   Logging/    ActivityLog
   Formatting/ Format
-  Execution/  ItemRemover, CommandRunner, CleanupExecutor
+  Execution/  ItemRemover, CommandRunner, CleanupExecutor, CleanupQueue
   Rules/      Rule, RuleCatalog
   Resources/  rules.json, denylist.json, sweeps.json
 Sources/SafeStorageApp/      NSStatusItem + NSPanel + SwiftUI views, LaunchAtLogin

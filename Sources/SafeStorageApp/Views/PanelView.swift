@@ -19,6 +19,7 @@ struct PanelView: View {
             Picker("", selection: $model.tab) {
                 Text("Profile").tag(AppModel.Tab.profiles)
                 Text("Reguły").tag(AppModel.Tab.rules)
+                Text("Kolejka").tag(AppModel.Tab.queue)
                 Text("Dziennik").tag(AppModel.Tab.log)
                 Text("Ustawienia").tag(AppModel.Tab.settings)
             }
@@ -33,12 +34,13 @@ struct PanelView: View {
                 switch model.tab {
                 case .profiles: ProfilesTabView(model: model)
                 case .rules: RulesTabView(model: model)
+                case .queue: QueueTabView(model: model)
                 case .log: LogTabView(model: model)
                 case .settings: SettingsTabView(model: model)
                 }
             }
 
-            if model.lastReport != nil || model.phase == .cleaning {
+            if model.lastReport != nil || model.queue.isBusy {
                 Divider()
                 footer
             }
@@ -118,12 +120,26 @@ struct PanelView: View {
     @ViewBuilder
     private var footer: some View {
         VStack(spacing: 10) {
-            if model.phase == .cleaning {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Przenoszę do Kosza…").font(.callout)
+            if model.queue.isBusy {
+                // A live line rather than a spinner: the queue can take minutes, and "still
+                // working" without a number reads as "stuck".
+                Button {
+                    model.tab = .queue
+                } label: {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(
+                            "W kolejce: "
+                                + Format.count(
+                                    model.queue.waitingCount + (model.queue.isRunning ? 1 : 0),
+                                    "pozycja", "pozycje", "pozycji")
+                                + " · do \(Format.bytes(model.queue.remainingBytes))"
+                        )
+                        .font(.callout)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.plain)
             }
             if let report = model.lastReport {
                 CleanupReportView(

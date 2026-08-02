@@ -58,7 +58,7 @@ struct RulesTabView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                Task { await model.clean() }
+                model.clean()
             } label: {
                 Text("Przenieś do Kosza (\(Format.bytes(model.selectedBytes)))")
                     .frame(maxWidth: .infinity)
